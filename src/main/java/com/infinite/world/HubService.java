@@ -794,9 +794,9 @@ public final class HubService {
             else if (stat.equals("research.speed")) v += ef.value() / (1 + s.stats().additive(stat)) * 0.3;
             else if (stat.startsWith("unlock.auto_") || stat.startsWith("keep.tree.")) v += 0.5;
             else if (stat.equals("unlock.overclock")) v += 0.3;
-            else if (stat.startsWith("unlock.")) v += 0.15;
+            else if (stat.startsWith("unlock.") && !stat.startsWith("unlock.offline")) v += 0.15;
             else if (stat.startsWith("quantum.") || stat.startsWith("retain.")) v += 0.3 * ef.value();
-            else v += 0.03;   // offline, storage, overclock tuning...: nice, but not progress
+            // offline, storage, overclock tuning...: never suggested (they don't speed up active play)
         }
         return v;
     }
