@@ -257,6 +257,8 @@ public final class GameEngine {
         }
         double observer = st.additive("lab.observer");
         if (observer > 0 && lab.active(s) == null) m = BigMath.mul(m, BigMath.of(1 + observer));
+        double holding = network.holdingMultiplier(s, "production");
+        if (holding > 1) m = BigMath.mul(m, BigMath.of(holding));
         double cells = network.cellMultiplier(s);
         if (cells > 1) m = BigMath.mul(m, BigMath.of(cells));
         double automated = st.additive("spec.automated");
@@ -539,7 +541,7 @@ public final class GameEngine {
         List<CosmicGeneratorDef> list = content.cosmicGenerators;
         if (list.isEmpty()) return;
         PlayerData d = s.data;
-        BigDecimal mult = BigMath.mul(s.stats.multiplier("cosmic.production"), BigMath.of(dt));
+        BigDecimal mult = BigMath.mul(BigMath.mul(s.stats.multiplier("cosmic.production"), BigMath.of(network.holdingMultiplier(s, "cosmic.production"))), BigMath.of(dt));
         // lowest tier first so freshly produced units start producing next tick (stable ordering)
         for (CosmicGeneratorDef g : list) {
             BigDecimal amount = d.cosmicAmount(g.id());

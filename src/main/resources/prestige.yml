@@ -52,7 +52,7 @@ layers:
     minimum-reward: 1
     unlock: 'ascension_count >= 3 & shards_total >= 60'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'counter:cores_since_ascension', 'tree:research', 'currency:RESEARCH_POINTS', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network', 'tree:lab', 'currency:QUANTUM_PARTICLES']
-    keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Reality upgrades', 'Achievements and statistics']
+    keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Dimensional Production (Cosmic Energy, Exotic Matter, Dim. Research)', 'Reality upgrades', 'Achievements and statistics']
 
 # ============================================================
 #  Energy Shop — permanent upgrades bought with Energy Cores.

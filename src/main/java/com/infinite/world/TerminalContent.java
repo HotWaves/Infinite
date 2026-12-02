@@ -352,6 +352,9 @@ public final class TerminalContent {
                                 treeRows(s, "prestige_shop", null, null)), s -> treeMaxed(s, "prestige_shop", null)),
                 new Tab("Quantum", s -> s.data.counterLong("ascension_count") > 0 || s.data.balance(Currency.QUANTUM_SHARDS).signum() > 0,
                         (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_SHARDS, s.data.balance(Currency.QUANTUM_SHARDS)), treeRows(s, "quantum", null, null)), s -> treeMaxed(s, "quantum", null)),
+                new Tab("Dimensions", e().network::dimensionsUnlocked, (p, s) -> systemRows(p, s, true)),
+                new Tab("Dim. Research", e().network::dimensionsUnlocked, (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ENERGY, s.data.balance(Currency.COSMIC_ENERGY))
+                        + "  " + Fmt.amount(Currency.EXOTIC_MATTER, s.data.balance(Currency.EXOTIC_MATTER)), treeRows(s, "dimension", null, null)), s -> treeMaxed(s, "dimension", null)),
                 new Tab("Reality", s -> s.data.counterLong("singularity_count") > 0,
                         (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ESSENCE, s.data.balance(Currency.COSMIC_ESSENCE)), treeRows(s, "reality", null, null)), s -> treeMaxed(s, "reality", null)));
     }
@@ -509,7 +512,7 @@ public final class TerminalContent {
         return List.of(
                 new Tab("Automation", null, this::automationRows),
                 new Tab("Network", s -> e().network.unlocked(s) || s.data.counterLong("prestige_count") >= 1, this::networkRows),
-                new Tab("Systems", e().network::unlocked, this::systemRows),
+                new Tab("Systems", e().network::unlocked, (p, s) -> systemRows(p, s, false)),
                 new Tab("Net Upgrades", e().network::unlocked, (p, s) -> treeRows(s, "network", null, null), s -> treeMaxed(s, "network", null)),
                 new Tab("Achievements", null, this::achievementRows),
                 new Tab("Statistics", null, (p, s) -> statRows(s)),
@@ -563,10 +566,17 @@ public final class TerminalContent {
         return rows;
     }
 
-    private List<Row> systemRows(Player viewer, PlayerSession s) {
+    private List<Row> systemRows(Player viewer, PlayerSession s, boolean dimensional) {
         var net = e().network;
         List<Row> rows = new ArrayList<>();
+        if (dimensional) {
+            StringBuilder held = new StringBuilder();
+            for (Currency c : new Currency[]{Currency.DARK_MATTER, Currency.COSMIC_ENERGY, Currency.EXOTIC_MATTER})
+                held.append(c.color).append(c.symbol).append(' ').append(NumberFormatter.format(s.data.balance(c))).append("  ");
+            rows.add(Row.info(held.toString().trim() + DIM + " · " + GOOD + "x" + NumberFormatter.format(BigMath.of(net.holdingMultiplier(s, "production"))) + " production"));
+        }
         for (var sys : e().content().systems) {
+            if (sys.dimensional() != dimensional) continue;
             boolean un = net.systemUnlocked(s, sys);
             if (!un) { rows.add(new Row(DIM + "🔒 " + Text.strip(sys.name()) + DIM + " · " + String.join(", ", sys.unlock().describe()), null)); continue; }
             var mode = net.mode(s, sys);
@@ -584,7 +594,11 @@ public final class TerminalContent {
                 l.add(LINE);
                 l.add(LABEL + "Recipe " + recipe(sys));
                 l.add(LABEL + "Speed <white>" + NumberFormatter.format(BigMath.of(net.speed(s, sys))) + DIM + " crafts/s");
-                l.add(LABEL + "Efficiency <white>" + Math.round(net.efficiency(s, sys) * 100) + "%");
+                l.add(LABEL + "Efficiency <white>" + Math.round(net.efficiency(s, sys) * 100) + "%"
+                        + (!sys.efficiencyFlag().isEmpty() && !s.stats().has(sys.efficiencyFlag()) ? BAD + " (unstable: needs research)" : ""));
+                if (net.cap(s, sys) > 0) l.add(LABEL + "Limit <white>" + NumberFormatter.format(BigMath.of(net.cap(s, sys))) + DIM + " crafts/s max");
+                if (!sys.synergy().isEmpty()) l.add(LABEL + "Synergy " + (net.synergyActive(s, sys) ? GOOD + "ACTIVE" : DIM + "inactive") + DIM + " +"
+                        + Math.round(sys.synergyBonus() * 100) + "% while " + String.join(", ", sys.synergy()) + " runs");
                 l.add(LABEL + "Running <white>" + NumberFormatter.format(BigMath.of(s.netCrafts.getOrDefault(sys.id(), 0d))) + DIM + " crafts/s");
                 l.add(LABEL + "Mode <white>" + net.mode(s, sys).name());
                 l.add(LINE);

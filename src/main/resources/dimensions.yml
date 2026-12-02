@@ -1,0 +1,112 @@
+# ============================================================
+#  Dimensional Production — unlocked by your first Singularity (Ascension Core: "Dimensions" tab).
+#  Systems use the Production Network format plus dimensional rules:
+#    cap              max crafts per second (conversion limit), raised by stat dimension.cap.<id> ADD
+#    efficiency-flag  output is base-efficiency until the player owns this flag (research)
+#    synergy          systems that, while running, boost this one's speed by synergy-bonus
+#  Holding bonuses: held resources multiply a stat: x(1 + bonus * held^exponent).
+#    stat 'production' = all cash production; any other name multiplies that stat (e.g. cosmic.production).
+#  Kept through Singularity (it is the layer that unlocks them).
+# ============================================================
+settings:
+  unlock: 'singularity_count >= 1'
+
+systems:
+  collider:
+    name: '<#FF9CF5>Stellar Collider'
+    description: ['Smashes Dark Matter into Energy Cells', 'to release Cosmic Energy.']
+    icon: LODESTONE
+    inputs: {DARK_MATTER: 25, ENERGY_CELLS: 1}
+    outputs: {COSMIC_ENERGY: 1}
+    speed: 0.2
+    synergy: [reactor]
+    synergy-bonus: 0.5
+  reactor:
+    name: '<#9CFFE0>Exotic Reactor'
+    description: ['Compresses Cosmic Energy and Dark Matter', 'into Exotic Matter. Containment limits', 'how fast it may run.']
+    icon: BEACON
+    inputs: {COSMIC_ENERGY: 4, DARK_MATTER: 100}
+    outputs: {EXOTIC_MATTER: 1}
+    speed: 0.25
+    cap: 0.04
+    synergy: [collider]
+    synergy-bonus: 0.5
+  rift:
+    name: '<#FFD45C>Rift Engine'
+    description: ['Tears Exotic Matter into Cosmic Essence.', 'Unstable without a Rift Stabilizer.']
+    icon: END_GATEWAY
+    inputs: {EXOTIC_MATTER: 8}
+    outputs: {COSMIC_ESSENCE: 1}
+    speed: 0.05
+    efficiency-flag: unlock.rift_stabilizer
+    base-efficiency: 0.2
+    unlock: 'singularity_count >= 2'
+
+holding-bonuses:
+  - {currency: EXOTIC_MATTER, stat: production, bonus: 0.25, exponent: 0.5}
+  - {currency: COSMIC_ENERGY, stat: cosmic.production, bonus: 0.05, exponent: 0.5}
+
+# Advanced Research and Reality modifiers (tree 'dimension').
+research:
+  containment_fields:
+    name: '<#9CFFE0>Containment Fields'
+    description: ['Exotic Reactor limit <white>+0.04</white> crafts/s per level.']
+    icon: END_CRYSTAL
+    currency: COSMIC_ENERGY
+    cost: 8
+    cost-growth: 2.4
+    max-level: 8
+    effects: ['dimension.cap.reactor ADD 0.04']
+  collider_magnets:
+    name: '<#FF9CF5>Superconducting Magnets'
+    description: ['Stellar Collider speed <white>+50%</white> per level.']
+    icon: IRON_BLOCK
+    currency: COSMIC_ENERGY
+    cost: 5
+    cost-growth: 2.3
+    max-level: 8
+    effects: ['network.speed.collider ADD 0.5']
+  dark_harvest:
+    name: '<#8A7BFF>Dark Harvest'
+    description: ['Cosmic generators produce <white>x2</white> per level.']
+    icon: SCULK_CATALYST
+    currency: EXOTIC_MATTER
+    cost: 2
+    cost-growth: 3
+    max-level: 6
+    effects: ['cosmic.production MULT 2']
+  rift_stabilizer:
+    name: '<#FFD45C>Rift Stabilizer'
+    description: ['The Rift Engine runs at <white>full</white> efficiency', '(instead of 20%).']
+    icon: RESPAWN_ANCHOR
+    currency: EXOTIC_MATTER
+    cost: 15
+    max-level: 1
+    effects: ['unlock.rift_stabilizer FLAG']
+    unlock: 'singularity_count >= 2'
+  exotic_lattice:
+    name: '<#9CFFE0>Exotic Lattice'
+    description: ['All production <white>x3</white> per level.']
+    icon: PRISMARINE_CRYSTALS
+    currency: EXOTIC_MATTER
+    cost: 6
+    cost-growth: 4
+    max-level: 5
+    effects: ['production.global MULT 3']
+  essence_resonance:
+    name: '<#FFD45C>Essence Resonance'
+    description: ['Cosmic Essence gain <white>+25%</white> per level.']
+    icon: NETHER_STAR
+    currency: EXOTIC_MATTER
+    cost: 20
+    cost-growth: 3
+    max-level: 5
+    effects: ['gain.singularity ADD 0.25']
+  lab_imprint:
+    name: '<#C79CFF>Laboratory Imprint'
+    description: ['Lab Research is <white>kept</white> through Singularity.']
+    icon: ENCHANTED_BOOK
+    currency: EXOTIC_MATTER
+    cost: 60
+    max-level: 1
+    effects: ['keep.tree.lab FLAG']

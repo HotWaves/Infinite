@@ -502,6 +502,7 @@ public final class HubService {
         researchHelp(p, s);
         networkHelp(p, s);
         labHelp(p, s);
+        dimensionHelp(p, s);
         labCompletion(p, s);
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
@@ -524,6 +525,26 @@ public final class HubService {
                 + (first ? "\n<#FFD98A>✦ New Discovery available in Lab Research!" : "")));
         p.playSound(p.getLocation(), org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.3f);
         p.spawnParticle(Particle.REVERSE_PORTAL, p.getLocation().add(0, 1, 0), 80, 0.6, 1, 0.6, 0.05);
+    }
+
+    /** One-time explainer when Dimensional Production unlocks. */
+    private void dimensionHelp(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        if (s.data.settingBool("help.dimensions", false) || !e.network.dimensionsUnlocked(s)) return;
+        s.data.setting("help.dimensions", "true");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<gradient:#FF9CF5:#9CFFE0><bold>DIMENSIONAL PRODUCTION"), Text.mm("<#C9D2E3>Ascension Core · Dimensions tab")));
+            for (String line : List.of(
+                    "<gradient:#FF9CF5:#9CFFE0><bold>✺ DIMENSIONAL PRODUCTION</bold></gradient> <#5A6072>— Ascension Core terminal",
+                    "<#C9D2E3>Your cosmic generators make <#8A7BFF>Dark Matter</#8A7BFF>. The <#FF9CF5>Stellar Collider</#FF9CF5> burns it with Energy Cells",
+                    "<#C9D2E3>into <#FF9CF5>Cosmic Energy</#FF9CF5>; the <#9CFFE0>Exotic Reactor</#9CFFE0> makes <#9CFFE0>Exotic Matter</#9CFFE0> but is <white>rate-limited</white>.",
+                    "<#C9D2E3>Collider + Reactor running together = <white>synergy</white> (+50% speed each).",
+                    "<#C9D2E3>Held Exotic Matter boosts all production; Cosmic Energy boosts cosmic generators.",
+                    "<#C9D2E3>Spend both on <white>Dim. Research</white>. Everything here is kept through Singularity."))
+                p.sendMessage(Text.mm(line));
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_END_PORTAL_SPAWN, 0.6f, 1.2f);
+        }, 120L);
     }
 
     /** One-time explainer when the Quantum Laboratory unlocks. */
@@ -783,6 +804,8 @@ public final class HubService {
             return new Tip("set a Diversion in the Production Network (Control Room)", "terminal:3", "Start the Production Network", null);
         UpgradeDef netUp = bestPermanent(s, "network", 0);
         if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Control Room)", "terminal:3", "Buy " + Text.strip(netUp.name()), netUp.id());
+        UpgradeDef dimUp = bestPermanent(s, "dimension", 0);
+        if (dimUp != null) return new Tip("dimensional research: " + Text.strip(dimUp.name()) + " (Ascension Core)", "terminal:2", "Buy " + Text.strip(dimUp.name()), dimUp.id());
         UpgradeDef labUp = bestPermanent(s, "lab", 0);
         if (labUp != null) return new Tip("lab research: " + Text.strip(labUp.name()) + " (Research Lab)", "terminal:1", "Buy " + Text.strip(labUp.name()), labUp.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
@@ -871,6 +894,7 @@ public final class HubService {
             }
             else if (stat.startsWith("network.")) v += 0.25 * ef.value();   // feeds Energy Cells
             else if (stat.equals("lab.observer")) v += ef.value();
+            else if (stat.startsWith("dimension.") || stat.equals("cosmic.production")) v += 0.4;
             else if (stat.equals("lab.free_divert") || stat.equals("lab.resonance")) v += 0.5;
             else if (stat.startsWith("lab.")) v += 0.3;
             else if (stat.equals("cost.research") && ef.mode() == com.infinite.model.Effect.Mode.MULT) v += (1 / ef.value() - 1) * 0.4;

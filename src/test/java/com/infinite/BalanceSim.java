@@ -53,7 +53,7 @@ class BalanceSim {
             boolean bought = false;
             if (e.specUnlocked(f.session) && e.specFocus(f.session) == null) e.setSpecFocus(f.session, pr.focus());
             if (e.network.unlocked(f.session) && e.network.divert(f.session) <= 0) e.network.setDivert(f.session, 0.2);
-            for (String tree : List.of("upgrades", "specialization", "network", "lab", "prestige_shop", "research", "quantum", "reality")) {
+            for (String tree : List.of("upgrades", "specialization", "network", "lab", "dimension", "prestige_shop", "research", "quantum", "reality")) {
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {

@@ -17,7 +17,10 @@ public enum Currency {
     COMPONENTS("Components", "<#FFB86B>", "⚙"),
     ENERGY_CELLS("Energy Cells", "<#FFE45C>", "▮"),
     // Quantum Laboratory (laboratory.yml)
-    QUANTUM_PARTICLES("Quantum Particles", "<#C79CFF>", "◇");
+    QUANTUM_PARTICLES("Quantum Particles", "<#C79CFF>", "◇"),
+    // Dimensional Production (dimensions.yml)
+    COSMIC_ENERGY("Cosmic Energy", "<#FF9CF5>", "✺"),
+    EXOTIC_MATTER("Exotic Matter", "<#9CFFE0>", "⬢");
 
     public final String display;
     public final String color;
@@ -41,6 +44,7 @@ public enum Currency {
             case "CELLS", "CELL" -> ENERGY_CELLS;
             case "COMPONENT" -> COMPONENTS;
             case "PARTICLES", "QP" -> QUANTUM_PARTICLES;
+            case "EXOTIC" -> EXOTIC_MATTER;
             default -> Currency.valueOf(t);
         };
     }

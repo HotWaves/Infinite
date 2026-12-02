@@ -30,7 +30,12 @@ public final class Network {
     /** Unlocked and not shut down by an experiment rule. */
     public boolean unlocked(PlayerSession s) { return engine.meets(s, c().network.unlock()) && !engine.lab.networkBlocked(s); }
 
-    public boolean systemUnlocked(PlayerSession s, NetworkSystem sys) { return unlocked(s) && engine.meets(s, sys.unlock()); }
+    /** Dimensional Production unlocked (first Singularity). */
+    public boolean dimensionsUnlocked(PlayerSession s) { return engine.meets(s, c().dimensions.unlock()); }
+
+    public boolean systemUnlocked(PlayerSession s, NetworkSystem sys) {
+        return (sys.dimensional() ? dimensionsUnlocked(s) : unlocked(s)) && engine.meets(s, sys.unlock());
+    }
 
     /** Share of cash production sent to extractors (0 while locked). */
     public double divert(PlayerSession s) {
@@ -67,11 +72,43 @@ public final class Network {
         return next;
     }
 
-    /** Crafts per second at full input supply. */
-    public double speed(PlayerSession s, NetworkSystem sys) { return sys.speed() * (1 + s.stats.additive("network.speed." + sys.id())); }
+    /** Crafts per second at full input supply (before the conversion limit), including synergy. */
+    public double speed(PlayerSession s, NetworkSystem sys) {
+        double v = sys.speed() * (1 + s.stats.additive("network.speed." + sys.id()));
+        if (synergyActive(s, sys)) v *= 1 + sys.synergyBonus();
+        return v;
+    }
 
-    /** Output multiplier. */
-    public double efficiency(PlayerSession s, NetworkSystem sys) { return 1 + s.stats.additive("network.efficiency." + sys.id()); }
+    /** Conversion limit in crafts/s (0 = unlimited). */
+    public double cap(PlayerSession s, NetworkSystem sys) {
+        return sys.cap() <= 0 ? 0 : sys.cap() + s.stats.additive("dimension.cap." + sys.id());
+    }
+
+    /** True while at least one synergy partner ran last tick. */
+    public boolean synergyActive(PlayerSession s, NetworkSystem sys) {
+        for (String partner : sys.synergy())
+            if (s.netLastCrafts.getOrDefault(partner, 0d) > 0 || s.netCrafts.getOrDefault(partner, 0d) > 0) return true;
+        return false;
+    }
+
+    /** Output multiplier; systems with an efficiency-flag run at base-efficiency until it is researched. */
+    public double efficiency(PlayerSession s, NetworkSystem sys) {
+        double e = Math.max(0, 1 + s.stats.additive("network.efficiency." + sys.id()));
+        if (!sys.efficiencyFlag().isEmpty() && !s.stats.has(sys.efficiencyFlag())) e *= sys.baseEfficiency();
+        return e;
+    }
+
+    /** Multiplier from a held-resource bonus list for one stat ("production" or any stat name). */
+    public double holdingMultiplier(PlayerSession s, String stat) {
+        if (!dimensionsUnlocked(s)) return 1;
+        double m = 1;
+        for (var h : c().holdingBonuses) {
+            if (!h.stat().equals(stat)) continue;
+            double held = s.data.balance(h.currency()).doubleValue();
+            if (held > 0) m *= 1 + h.bonus() * Math.pow(held, h.exponent());
+        }
+        return m;
+    }
 
     /** Raw resource per second from an extractor at the current diversion. */
     public double extractionRate(PlayerSession s, Extractor ex) {
@@ -91,12 +128,14 @@ public final class Network {
 
     /** Advances extraction and every system by {@code dt} seconds. */
     void tick(PlayerSession s, double dt) {
+        s.netLastCrafts.clear();
+        s.netLastCrafts.putAll(s.netCrafts);   // synergy looks at the previous tick
         s.netCrafts.clear();
         s.netRates.clear();
-        if (!unlocked(s) || dt <= 0) return;
+        if (dt <= 0 || (!unlocked(s) && !dimensionsUnlocked(s))) return;
         PlayerData d = s.data;
         Map<Currency, Double> delta = new EnumMap<>(Currency.class);
-        for (Extractor ex : c().extractors) {
+        if (unlocked(s)) for (Extractor ex : c().extractors) {
             double r = extractionRate(s, ex);
             if (r <= 0) continue;
             d.addBalance(ex.resource(), BigMath.normalize(BigMath.of(r * dt)));
@@ -112,6 +151,8 @@ public final class Network {
                 if (d.balance(first).compareTo(BigDecimal.valueOf(target)) >= 0) continue;
             }
             double crafts = speed(s, sys) * dt;
+            double limit = cap(s, sys);
+            if (limit > 0) crafts = Math.min(crafts, limit * dt);   // conversion limit
             for (var in : sys.inputs().entrySet())
                 crafts = Math.min(crafts, d.balance(in.getKey()).doubleValue() / in.getValue().doubleValue());
             if (crafts <= 1e-9) continue;
