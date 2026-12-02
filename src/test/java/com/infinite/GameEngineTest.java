@@ -187,7 +187,7 @@ class GameEngineTest {
         f.engine.refresh(f.session);
         var r = f.engine.performReset(f.session, "singularity");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("15").compareTo(r.reward()));   // sqrt(5000/20) = 15.8
+        assertEquals(0, new BigDecimal("22").compareTo(r.reward()));   // sqrt(5000/10) = 22.4
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.QUANTUM_SHARDS));
         assertEquals(0, f.data.level("generator_synergy"));
         f.data.setBalance(Currency.COSMIC_ESSENCE, new BigDecimal("100"));
