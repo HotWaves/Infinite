@@ -1,8 +1,7 @@
 # ============================================================
 #  Achievements and milestones (granted once, kept forever).
 #  requirement: same expression syntax as unlocks.
-#  reward: cash | income-seconds (cash = income * seconds) | energy-cores
-#          effects (permanent stat bonuses) | title (cosmetic chat/HUD title)
+#  Achievements are for bragging rights only: they give no rewards.
 # ============================================================
 achievements:
   earn_1:
@@ -10,575 +9,372 @@ achievements:
     description: 'Earn $1,000 in total.'
     icon: GOLD_INGOT
     requirement: 'lifetime >= 1000'
-    reward:
-      cash: 100
   earn_2:
     name: '<#5CFF9D>Millionaire'
     description: 'Earn $1M in total.'
     icon: GOLD_INGOT
     requirement: 'lifetime >= 1e6'
-    reward:
-      income-seconds: 120
-      energy-cores: 1
   earn_3:
     name: '<#5CFF9D>Billionaire'
     description: 'Earn $1B in total.'
     icon: GOLD_INGOT
     requirement: 'lifetime >= 1e9'
-    reward:
-      income-seconds: 120
-      energy-cores: 3
   earn_4:
     name: '<#5CFF9D>Trillionaire'
     description: 'Earn $1T in total.'
     icon: GOLD_INGOT
     requirement: 'lifetime >= 1e12'
-    reward:
-      income-seconds: 120
-      energy-cores: 5
-      title: 'Tycoon'
   earn_5:
     name: '<#5CFF9D>Quadrillionaire'
     description: 'Earn $1Qa in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e15'
-    reward:
-      income-seconds: 120
-      energy-cores: 10
   earn_6:
     name: '<#5CFF9D>Quintillionaire'
     description: 'Earn $1Qi in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e18'
-    reward:
-      income-seconds: 120
-      energy-cores: 20
   earn_7:
     name: '<#5CFF9D>Septillionaire'
     description: 'Earn $1Sp in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e24'
-    reward:
-      income-seconds: 120
-      energy-cores: 40
   earn_8:
     name: '<#5CFF9D>Nonillionaire'
     description: 'Earn $1No in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e30'
-    reward:
-      income-seconds: 120
-      energy-cores: 80
   earn_9:
     name: '<#5CFF9D>Beyond Numbers'
     description: 'Earn $1e45 in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e45'
-    reward:
-      income-seconds: 120
-      energy-cores: 150
   earn_10:
     name: '<#5CFF9D>Number Go Up'
     description: 'Earn $1e60 in total.'
     icon: GOLD_BLOCK
     requirement: 'lifetime >= 1e60'
-    reward:
-      income-seconds: 120
-      energy-cores: 300
-      title: 'Beyond'
   income_1:
     name: '<#4FD8FF>Trickle'
     description: 'Reach $10/s income.'
     icon: REDSTONE_TORCH
     requirement: 'income >= 10'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_2:
     name: '<#4FD8FF>Stream'
     description: 'Reach $1,000/s income.'
     icon: REDSTONE_TORCH
     requirement: 'income >= 1000'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_3:
     name: '<#4FD8FF>River'
     description: 'Reach $1M/s income.'
     icon: REDSTONE_TORCH
     requirement: 'income >= 1e6'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_4:
     name: '<#4FD8FF>Torrent'
     description: 'Reach $1B/s income.'
     icon: REDSTONE_TORCH
     requirement: 'income >= 1e9'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_5:
     name: '<#4FD8FF>Flood'
     description: 'Reach $1T/s income.'
     icon: SEA_LANTERN
     requirement: 'income >= 1e12'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_6:
     name: '<#4FD8FF>Ocean'
     description: 'Reach $1Qa/s income.'
     icon: SEA_LANTERN
     requirement: 'income >= 1e15'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_7:
     name: '<#4FD8FF>Tsunami'
     description: 'Reach $100Qi/s income.'
     icon: SEA_LANTERN
     requirement: 'income >= 1e20'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   income_8:
     name: '<#4FD8FF>Hydrosphere'
     description: 'Reach $1No/s income.'
     icon: SEA_LANTERN
     requirement: 'income >= 1e30'
-    reward:
-      income-seconds: 60
-      effects: ['production.global ADD 0.05']
   owned_1:
     name: '<#FFD45C>Getting Started'
     description: 'Own 10 generators at once.'
     icon: FURNACE
     requirement: 'generators >= 10'
-    reward:
-      income-seconds: 90
   owned_2:
     name: '<#FFD45C>Factory Floor'
     description: 'Own 100 generators at once.'
     icon: FURNACE
     requirement: 'generators >= 100'
-    reward:
-      income-seconds: 90
   owned_3:
     name: '<#FFD45C>Industrial Park'
     description: 'Own 500 generators at once.'
     icon: BLAST_FURNACE
     requirement: 'generators >= 500'
-    reward:
-      income-seconds: 90
   owned_4:
     name: '<#FFD45C>Megafactory'
     description: 'Own 1000 generators at once.'
     icon: BLAST_FURNACE
     requirement: 'generators >= 1000'
-    reward:
-      income-seconds: 90
   owned_5:
     name: '<#FFD45C>Generator Empire'
     description: 'Own 5000 generators at once.'
     icon: BLAST_FURNACE
     requirement: 'generators >= 5000'
-    reward:
-      income-seconds: 90
   purchases_1:
     name: '<#FFD45C>Shopper'
     description: 'Purchase 100 generators in total.'
     icon: CHEST
     requirement: 'purchases >= 100'
-    reward:
-      income-seconds: 60
   purchases_2:
     name: '<#FFD45C>Bulk Buyer'
     description: 'Purchase 1000 generators in total.'
     icon: CHEST
     requirement: 'purchases >= 1000'
-    reward:
-      income-seconds: 60
   purchases_3:
     name: '<#FFD45C>Procurement Officer'
     description: 'Purchase 10000 generators in total.'
     icon: CHEST
     requirement: 'purchases >= 10000'
-    reward:
-      income-seconds: 60
-      effects: ['cost.generators MULT 0.98']
   purchases_4:
     name: '<#FFD45C>Supply Chain'
     description: 'Purchase 100000 generators in total.'
     icon: CHEST
     requirement: 'purchases >= 100000'
-    reward:
-      income-seconds: 60
-      effects: ['cost.generators MULT 0.98']
   gen_basic_100:
     name: '<#9FE7FF>Basic Century'
     description: 'Own 100 Basic Generators.'
     icon: LEVER
     requirement: 'gen:basic >= 100'
-    reward:
-      income-seconds: 60
-      effects: ['production.gen.basic MULT 1.5']
   gen_steam_100:
     name: '<#9FE7FF>Steam Century'
     description: 'Own 100 Steam Generators.'
     icon: LEVER
     requirement: 'gen:steam >= 100'
-    reward:
-      income-seconds: 60
-      effects: ['production.gen.steam MULT 1.5']
   gen_nuclear_100:
     name: '<#9FE7FF>Nuclear Century'
     description: 'Own 100 Nuclear Generators.'
     icon: LEVER
     requirement: 'gen:nuclear >= 100'
-    reward:
-      income-seconds: 60
-      effects: ['production.gen.nuclear MULT 1.5']
   gen_plasma_100:
     name: '<#9FE7FF>Plasma Century'
     description: 'Own 100 Plasma Generators.'
     icon: LEVER
     requirement: 'gen:plasma >= 100'
-    reward:
-      income-seconds: 60
-      effects: ['production.gen.plasma MULT 1.5']
   gen_antimatter_100:
     name: '<#9FE7FF>Antimatter Century'
     description: 'Own 100 Antimatter Generators.'
     icon: LEVER
     requirement: 'gen:antimatter >= 100'
-    reward:
-      income-seconds: 60
-      effects: ['production.gen.antimatter MULT 1.5']
   all_basic_types:
     name: '<#9FE7FF>Full Spectrum'
     description: 'Unlock all five basic generators.'
     icon: NETHER_STAR
     requirement: 'gen:basic >= 1 & gen:steam >= 1 & gen:nuclear >= 1 & gen:plasma >= 1 & gen:antimatter >= 1'
-    reward:
-      income-seconds: 300
   prestige_1:
     name: '<#4FD8FF>Reborn'
     description: 'Prestige 1 time.'
     icon: BEACON
     requirement: 'prestige_count >= 1'
-    reward:
-      energy-cores: 2
-      effects: ['production.global ADD 0.1']
-      title: 'Reborn'
   prestige_2:
     name: '<#4FD8FF>Cycle of Power'
     description: 'Prestige 5 times.'
     icon: BEACON
     requirement: 'prestige_count >= 5'
-    reward:
-      energy-cores: 5
-      effects: ['production.global ADD 0.1']
   prestige_3:
     name: '<#4FD8FF>Eternal Return'
     description: 'Prestige 25 times.'
     icon: BEACON
     requirement: 'prestige_count >= 25'
-    reward:
-      energy-cores: 10
-      effects: ['production.global ADD 0.1']
   prestige_4:
     name: '<#4FD8FF>Ouroboros'
     description: 'Prestige 100 times.'
     icon: BEACON
     requirement: 'prestige_count >= 100'
-    reward:
-      energy-cores: 25
-      effects: ['production.global ADD 0.1']
-      title: 'Ouroboros'
   cores_1:
     name: '<#4FD8FF>Core Collector'
     description: 'Earn 100 Energy Cores in total.'
     icon: HEART_OF_THE_SEA
     requirement: 'cores_total >= 100'
-    reward:
-      effects: ['prestige.core_bonus ADD 0.1']
   cores_2:
     name: '<#4FD8FF>Core Hoarder'
     description: 'Earn 10,000 Energy Cores in total.'
     icon: HEART_OF_THE_SEA
     requirement: 'cores_total >= 10000'
-    reward:
-      effects: ['prestige.core_bonus ADD 0.1']
   cores_3:
     name: '<#4FD8FF>Core Magnate'
     description: 'Earn 1,000,000 Energy Cores in total.'
     icon: HEART_OF_THE_SEA
     requirement: 'cores_total >= 1e6'
-    reward:
-      effects: ['prestige.core_bonus ADD 0.1']
   ascend_1:
     name: '<#FF6BE6>Ascendant'
     description: 'Ascend 1 time.'
     icon: AMETHYST_CLUSTER
     requirement: 'ascension_count >= 1'
-    reward:
-      effects: ['gain.prestige ADD 0.25']
-      title: 'Ascendant'
   ascend_2:
     name: '<#FF6BE6>Transcendent'
     description: 'Ascend 5 times.'
     icon: AMETHYST_CLUSTER
     requirement: 'ascension_count >= 5'
-    reward:
-      effects: ['gain.prestige ADD 0.25']
   ascend_3:
     name: '<#FF6BE6>Quantum Being'
     description: 'Ascend 25 times.'
     icon: AMETHYST_CLUSTER
     requirement: 'ascension_count >= 25'
-    reward:
-      effects: ['gain.prestige ADD 0.25']
-      title: 'Quantum'
   singularity_1:
     name: '<#FFD45C>Event Horizon'
     description: 'Reach the Singularity 1 time.'
     icon: DRAGON_EGG
     requirement: 'singularity_count >= 1'
-    reward:
-      effects: ['production.global MULT 2']
-      title: 'Cosmic'
   singularity_2:
     name: '<#FFD45C>Cosmic Architect'
     description: 'Reach the Singularity 3 times.'
     icon: DRAGON_EGG
     requirement: 'singularity_count >= 3'
-    reward:
-      effects: ['production.global MULT 2']
   singularity_3:
     name: '<#FFD45C>Infinite'
     description: 'Reach the Singularity 10 times.'
     icon: DRAGON_EGG
     requirement: 'singularity_count >= 10'
-    reward:
-      effects: ['production.global MULT 2']
-      title: 'INFINITE'
   research_industrial:
     name: '<#B98CFF>Industrialist'
     description: 'Complete the entire Industrial research branch.'
     icon: ENCHANTED_BOOK
     requirement: 'research_branch:industrial >= 1'
-    reward:
-      effects: ['research.speed ADD 0.25']
-      title: 'Industrialist'
   research_economic:
     name: '<#B98CFF>Economist'
     description: 'Complete the entire Economic research branch.'
     icon: ENCHANTED_BOOK
     requirement: 'research_branch:economic >= 1'
-    reward:
-      effects: ['research.speed ADD 0.25']
-      title: 'Economist'
   research_automation:
     name: '<#B98CFF>Automator'
     description: 'Complete the entire Automation research branch.'
     icon: ENCHANTED_BOOK
     requirement: 'research_branch:automation >= 1'
-    reward:
-      effects: ['research.speed ADD 0.25']
-      title: 'Automator'
   research_quantum:
     name: '<#B98CFF>Quantum Theorist'
     description: 'Complete the entire Quantum research branch.'
     icon: ENCHANTED_BOOK
     requirement: 'research_branch:quantum >= 1'
-    reward:
-      effects: ['research.speed ADD 0.25']
-      title: 'Quantum Theorist'
   research_first:
     name: '<#B98CFF>Curious Mind'
     description: 'Complete your first research node.'
     icon: BOOK
     requirement: 'research_completed >= 1'
-    reward:
-      income-seconds: 120
   collect_1:
     name: '<#5CFF9D>Collector'
     description: 'Manually collect 10 times.'
     icon: BUNDLE
     requirement: 'collects >= 10'
-    reward:
-      effects: ['collect.bonus ADD 0.1']
   collect_2:
     name: '<#5CFF9D>Dedicated Collector'
     description: 'Manually collect 1000 times.'
     icon: BUNDLE
     requirement: 'collects >= 1000'
-    reward:
-      effects: ['collect.bonus ADD 0.1']
   playtime_1:
     name: '<#C7C7C7>Clocked In'
     description: 'Play for 1 hour.'
     icon: CLOCK
     requirement: 'playtime >= 3600'
-    reward:
-      income-seconds: 300
-      effects: ['offline.efficiency ADD 0.02']
   playtime_2:
     name: '<#C7C7C7>Overtime'
     description: 'Play for 10 hours.'
     icon: CLOCK
     requirement: 'playtime >= 36000'
-    reward:
-      income-seconds: 300
-      effects: ['offline.efficiency ADD 0.02']
   playtime_3:
     name: '<#C7C7C7>Lifer'
     description: 'Play for 100 hours.'
     icon: CLOCK
     requirement: 'playtime >= 360000'
-    reward:
-      income-seconds: 300
-      effects: ['offline.efficiency ADD 0.02']
   upgrades_1:
     name: '<#5CFFEA>Tinkerer'
     description: 'Buy 10 upgrades in total.'
     icon: ANVIL
     requirement: 'upgrades >= 10'
-    reward:
-      income-seconds: 90
   upgrades_2:
     name: '<#5CFFEA>Engineer'
     description: 'Buy 100 upgrades in total.'
     icon: ANVIL
     requirement: 'upgrades >= 100'
-    reward:
-      income-seconds: 90
   upgrades_3:
     name: '<#5CFFEA>Master Engineer'
     description: 'Buy 500 upgrades in total.'
     icon: ANVIL
     requirement: 'upgrades >= 500'
-    reward:
-      income-seconds: 90
   offline_1:
     name: '<#B98CFF>Passive Income'
     description: 'Earn $1M while offline in total.'
     icon: RECOVERY_COMPASS
     requirement: 'counter:offline_earned >= 1e6'
-    reward:
-      income-seconds: 60
   dark_matter_1:
     name: '<#8A7BFF>Dark Harvest'
     description: 'Accumulate 1,000 Dark Matter.'
     icon: ENDER_PEARL
     requirement: 'dark_matter >= 1000'
-    reward:
-      effects: ['cosmic.production MULT 1.25']
   secret_patience:
     name: '<#FF5C5C>Patience'
     description: 'Have $1T sitting in storage.'
     icon: TURTLE_EGG
     requirement: 'uncollected >= 1e12'
     hidden: true
-    reward:
-      title: 'Patient'
 
-# Production milestones — reward bursts of cash at income thresholds.
+# Production milestones — badges for reaching income thresholds.
 milestones:
   milestone_1:
     name: '<#FFD45C>Milestone 1'
     description: 'Reach 100/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 100'
-    reward:
-      income-seconds: 300
-      effects: ['production.global MULT 1.1']
   milestone_2:
     name: '<#FFD45C>Milestone 2'
     description: 'Reach 1e4/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e4'
-    reward:
-      income-seconds: 360
-      effects: ['production.global MULT 1.1']
   milestone_3:
     name: '<#FFD45C>Milestone 3'
     description: 'Reach 1e7/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e7'
-    reward:
-      income-seconds: 420
-      effects: ['production.global MULT 1.1']
   milestone_4:
     name: '<#FFD45C>Milestone 4'
     description: 'Reach 1e10/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e10'
-    reward:
-      income-seconds: 480
-      effects: ['production.global MULT 1.1']
   milestone_5:
     name: '<#FFD45C>Milestone 5'
     description: 'Reach 1e13/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e13'
-    reward:
-      income-seconds: 540
-      effects: ['production.global MULT 1.1']
   milestone_6:
     name: '<#FFD45C>Milestone 6'
     description: 'Reach 1e16/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e16'
-    reward:
-      income-seconds: 600
-      effects: ['production.global MULT 1.1']
   milestone_7:
     name: '<#FFD45C>Milestone 7'
     description: 'Reach 1e19/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e19'
-    reward:
-      income-seconds: 660
-      effects: ['production.global MULT 1.1']
   milestone_8:
     name: '<#FFD45C>Milestone 8'
     description: 'Reach 1e22/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e22'
-    reward:
-      income-seconds: 720
-      effects: ['production.global MULT 1.1']
   milestone_9:
     name: '<#FFD45C>Milestone 9'
     description: 'Reach 1e25/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e25'
-    reward:
-      income-seconds: 780
-      effects: ['production.global MULT 1.1']
   milestone_10:
     name: '<#FFD45C>Milestone 10'
     description: 'Reach 1e30/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e30'
-    reward:
-      income-seconds: 840
-      effects: ['production.global MULT 1.1']
   milestone_11:
     name: '<#FFD45C>Milestone 11'
     description: 'Reach 1e35/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e35'
-    reward:
-      income-seconds: 900
-      effects: ['production.global MULT 1.1']
   milestone_12:
     name: '<#FFD45C>Milestone 12'
     description: 'Reach 1e40/s income.'
     icon: FIREWORK_ROCKET
     requirement: 'income >= 1e40'
-    reward:
-      income-seconds: 960
-      effects: ['production.global MULT 1.1']

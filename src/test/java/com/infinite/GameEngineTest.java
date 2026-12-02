@@ -252,13 +252,13 @@ class GameEngineTest {
         assertEquals(0, BigDecimal.ONE.compareTo(f.session.income()));
     }
 
-    @Test void achievementsGrantOnceWithRewards() {
+    @Test void achievementsGrantOnceWithoutRewards() {
         var f = new TestContent.Fixture();
         f.engine.earn(f.data, new BigDecimal("1000"));
         var granted = f.engine.checkAchievements(f.session);
         assertTrue(granted.stream().anyMatch(a -> a.id().equals("earn_1")));
         BigDecimal cash = f.data.cash();
-        assertEquals(0, new BigDecimal("1100").compareTo(cash));
+        assertEquals(0, new BigDecimal("1000").compareTo(cash));
         assertTrue(f.engine.checkAchievements(f.session).stream().noneMatch(a -> a.id().equals("earn_1")));
         assertEquals(0, cash.compareTo(f.data.cash()));
     }

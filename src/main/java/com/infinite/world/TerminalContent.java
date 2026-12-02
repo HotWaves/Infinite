@@ -7,6 +7,7 @@ import com.infinite.engine.PlayerSession;
 import com.infinite.model.AchievementDef;
 import com.infinite.model.CosmicGeneratorDef;
 import com.infinite.model.Currency;
+import com.infinite.model.Effect;
 import com.infinite.model.LayerDef;
 import com.infinite.model.UpgradeDef;
 import com.infinite.util.BigMath;
@@ -66,14 +67,61 @@ public final class TerminalContent {
             default -> (st == GameEngine.Status.OK ? GOOD : BAD) + " " + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
         };
         String name = st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE ? DIM + Text.strip(u.name()) : u.name();
-        return new Row(icon + " " + name + lv + cost, (p, left, sneak) -> {
-            if (left) {
-                StringBuilder sb = new StringBuilder(u.name() + DIM + " — " + LABEL + String.join(" ", u.description()));
-                if (!u.prerequisites().isEmpty()) sb.append(DIM + " | needs " + LABEL + String.join(", ", u.prerequisites().keySet()));
-                if (!u.unlock().isEmpty() && !e().meets(s, u.unlock())) sb.append(DIM + " | " + BAD + String.join(", ", u.unlock().describe()));
-                info(p, sb.toString());
-            } else plugin.actions().buyUpgrade(p, u.id());
-        });
+        return new Row(icon + " " + name + lv + cost, (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u));
+    }
+
+    static final String LINE = "<#2A2F3C>━━━━━━━━━━━━━━━━";
+
+    private List<String> upgradeLore(PlayerSession s, UpgradeDef u) {
+        int lvl = s.data.level(u.id());
+        GameEngine.Status st = e().upgradeStatus(s, u);
+        List<String> l = new ArrayList<>();
+        l.add(u.name());
+        for (String d : u.description()) l.add(LABEL + d);
+        l.add(LINE);
+        l.add(LABEL + "Level <white>" + lvl + DIM + " / " + (u.maxLevel() > 0 ? u.maxLevel() : "∞")
+                + (u.maxLevel() > 1 ? " " + Holo.bar(lvl / (double) u.maxLevel(), 10) : ""));
+        if (!u.effects().isEmpty()) {
+            if (lvl > 0) l.add(LABEL + "Now  <white>" + effects(u, lvl));
+            if (u.maxLevel() == 0 || lvl < u.maxLevel()) l.add(LABEL + "Next " + GOOD + effects(u, lvl + 1));
+        }
+        if (!u.prerequisites().isEmpty()) {
+            for (var pre : u.prerequisites().entrySet()) {
+                UpgradeDef pd = e().content().upgradeById.get(pre.getKey());
+                boolean ok = s.data.level(pre.getKey()) >= pre.getValue();
+                l.add((ok ? GOOD + "✔ " : BAD + "✖ ") + LABEL + "Needs " + (pd == null ? pre.getKey() : Text.strip(pd.name()))
+                        + (pre.getValue() > 1 ? DIM + " Lv " + pre.getValue() : ""));
+            }
+        }
+        if (!u.unlock().isEmpty() && !e().meets(s, u.unlock()))
+            for (String req : u.unlock().describe()) l.add(BAD + "✖ " + LABEL + req);
+        l.add(LINE);
+        switch (st) {
+            case MAXED -> l.add(GOOD + "✔ Fully upgraded");
+            case LOCKED, PREREQUISITE -> l.add(BAD + "🔒 Locked — meet the requirements");
+            default -> {
+                l.add(LABEL + "Cost " + u.currency().color + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u)));
+                l.add(st == GameEngine.Status.OK ? GOOD + "▶ Right-click to buy" : BAD + "✖ You can't afford this yet");
+            }
+        }
+        return l;
+    }
+
+    private static String effects(UpgradeDef u, int level) {
+        List<String> out = new ArrayList<>();
+        for (Effect ef : u.effects()) {
+            String stat = ef.stat().replace("production.gen.", "").replace('_', ' ').replace('.', ' ');
+            out.add(switch (ef.mode()) {
+                case FLAG -> "unlocks " + stat;
+                case MULT -> "x" + NumberFormatter.format(BigMath.pow(BigMath.of(ef.value()), level)) + " " + stat;
+                case ADD -> {
+                    double v = ef.value() * level;
+                    boolean pct = !(ef.stat().startsWith("storage") || ef.stat().startsWith("offline.hours") || ef.stat().startsWith("overclock.") || ef.stat().startsWith("dimension"));
+                    yield "+" + (pct ? NumberFormatter.percent(v) : NumberFormatter.format(BigMath.of(v))) + " " + stat;
+                }
+            });
+        }
+        return String.join(DIM + ", <reset>", out);
     }
 
     // ================================================================== terminals
@@ -135,20 +183,34 @@ public final class TerminalContent {
             else if (isArmed) text = BAD + "<bold>CLICK AGAIN: " + l.name().toUpperCase(Locale.ROOT) + " +" + NumberFormatter.format(pending) + "</bold>";
             else text = (ready ? GOOD + "▶ " : BAD + "✖ ") + l.color() + l.name() + " " + l.currency().color + "+" + NumberFormatter.format(pending)
                     + " " + l.currency().symbol + DIM + " ×" + s.data.counterLong(l.id() + "_count");
-            rows.add(new Row(text, (p, left, sneak) -> layerClick(p, s, l, left)));
+            rows.add(new Row(text, (p, left, sneak) -> layerClick(p, s, l, left), () -> layerLore(s, l)));
         }
-        rows.add(Row.info(DIM + "Left-click a layer to see what it resets"));
         return rows;
     }
 
-    private void layerClick(Player p, PlayerSession s, LayerDef l, boolean left) {
-        if (left) {
-            List<String> resets = new ArrayList<>();
-            for (String r : l.resets()) resets.add(r.replace("tree:", "").replace("currency:", "").replace("counter:", "").replace('_', ' ').toLowerCase(Locale.ROOT));
-            p.sendMessage(Text.mm(l.color() + "<bold>" + l.name() + "</bold> " + DIM + "— next reward at " + LABEL + NumberFormatter.format(e().nextRewardAt(s, l))
-                    + "\n" + BAD + "Resets: " + LABEL + String.join(", ", resets) + "\n" + GOOD + "Keeps: " + LABEL + String.join(", ", l.keeps())));
-            return;
+    private List<String> layerLore(PlayerSession s, LayerDef l) {
+        List<String> out = new ArrayList<>();
+        out.add(l.color() + "<bold>" + l.name() + "</bold>");
+        out.add(LABEL + "Earn " + l.currency().color + l.currency().display + LABEL + " by resetting.");
+        out.add(LINE);
+        if (!e().layerUnlocked(s, l)) {
+            for (String req : l.unlock().describe()) out.add(BAD + "✖ " + LABEL + req);
+            return out;
         }
+        out.add(LABEL + "Reward " + l.currency().color + "+" + NumberFormatter.format(e().pendingReward(s, l)) + " " + l.currency().symbol);
+        out.add(LABEL + "Next +1 at <white>" + NumberFormatter.format(e().nextRewardAt(s, l)));
+        out.add(LABEL + "Done <white>" + s.data.counterLong(l.id() + "_count") + LABEL + " times");
+        List<String> resets = new ArrayList<>();
+        for (String r : l.resets()) resets.add(r.replace("tree:", "").replace("currency:", "").replace("counter:", "").replace('_', ' ').toLowerCase(Locale.ROOT));
+        out.add(BAD + "Resets " + LABEL + String.join(", ", resets));
+        if (!l.keeps().isEmpty()) out.add(GOOD + "Keeps " + LABEL + String.join(", ", l.keeps()));
+        out.add(LINE);
+        out.add(GOOD + "▶ Right-click twice to reset");
+        return out;
+    }
+
+    private void layerClick(Player p, PlayerSession s, LayerDef l, boolean left) {
+        if (left) return;
         BigDecimal pending = e().pendingReward(s, l);
         if (!e().layerUnlocked(s, l) || pending.signum() <= 0 || pending.compareTo(l.minimumReward()) < 0) {
             plugin.actions().error(p, "reset-not-ready", "layer", l.name());
@@ -197,11 +259,23 @@ public final class TerminalContent {
             String text = !un ? DIM + "🔒 " + Text.strip(def.name())
                     : (on ? GOOD + "● " : BAD + "○ ") + def.name() + (on ? GOOD + " ON" : BAD + " OFF") + (setting != null ? DIM + " · " + setting : "");
             rows.add(new Row(text, (p, left, sneak) -> {
-                if (left) {
-                    info(p, def.name() + DIM + " — " + LABEL + String.join(" ", def.description()) + (setting != null ? DIM + " (sneak + right-click: change setting)" : ""));
-                } else if (!un) plugin.actions().error(p, "automation-locked");
+                if (!un) plugin.actions().error(p, "automation-locked");
                 else if (sneak) plugin.automation().cycleSetting(s, def.id());
                 else plugin.actions().toggleAutomation(p, def.id());
+            }, () -> {
+                List<String> l = new ArrayList<>();
+                l.add(def.name());
+                for (String d : def.description()) l.add(LABEL + d);
+                l.add(LINE);
+                if (!e().automationUnlocked(s, def.id())) { l.add(BAD + "🔒 Unlock it with upgrades or research"); return l; }
+                boolean nowOn = plugin.automation().enabled(s, def.id());
+                l.add(LABEL + "Status " + (nowOn ? GOOD + "ON" : BAD + "OFF"));
+                String set = plugin.automation().settingDescription(s, def.id());
+                if (set != null) l.add(LABEL + "Mode <white>" + set);
+                l.add(LINE);
+                l.add(GOOD + "▶ Right-click to turn " + (nowOn ? "off" : "on"));
+                if (set != null) l.add(LABEL + "Sneak + right-click: change mode");
+                return l;
             }));
         }
         return rows;
@@ -216,14 +290,9 @@ public final class TerminalContent {
         for (AchievementDef a : list) {
             boolean done = s.data.hasAchievement(a.id());
             if (a.hidden() && !done) { rows.add(Row.info(DIM + "??? Secret achievement")); continue; }
-            boolean equipped = done && !a.rewardTitle().isEmpty() && a.rewardTitle().equals(s.data.title());
-            String text = (done ? GOOD + "✔ " : DIM + "✖ ") + (done ? a.name() : LABEL + Text.strip(a.name()))
-                    + (!a.rewardTitle().isEmpty() ? (equipped ? " <#FFD45C>[" + a.rewardTitle() + "]" : DIM + " [title]") : "");
-            rows.add(new Row(text, (p, left, sneak) -> {
-                if (left || !done || a.rewardTitle().isEmpty()) { info(p, a.name() + DIM + " — " + LABEL + a.description()); return; }
-                if (equipped) { s.data.title(""); plugin.actions().send(p, "title-cleared"); }
-                else { s.data.title(a.rewardTitle()); plugin.actions().send(p, "title-set", "title", a.rewardTitle()); }
-            }));
+            String text = (done ? GOOD + "✔ " : DIM + "○ ") + (done ? a.name() : LABEL + Text.strip(a.name()));
+            rows.add(new Row(text, null, () -> List.of(a.name(), LABEL + a.description(), LINE,
+                    done ? GOOD + "✔ Completed" : DIM + "○ Not completed yet")));
         }
         return rows;
     }
@@ -258,9 +327,17 @@ public final class TerminalContent {
             String text = !un ? DIM + "🔒 " + Text.strip(g.name())
                     : g.name() + " <white>" + NumberFormatter.format(s.data.cosmicAmount(g.id())) + (s.data.balance(Currency.COSMIC_ESSENCE).compareTo(cost) >= 0 ? GOOD : BAD)
                     + " ✦" + NumberFormatter.format(cost);
-            rows.add(new Row(text, (p, left, sneak) -> {
-                if (left) info(p, g.name() + DIM + " — " + LABEL + String.join(" ", g.description()) + DIM + " (sneak: buy 10)");
-                else plugin.actions().buyCosmic(p, g.id(), sneak ? 10 : 1);
+            rows.add(new Row(text, (p, left, sneak) -> plugin.actions().buyCosmic(p, g.id(), sneak ? 10 : 1), () -> {
+                List<String> l = new ArrayList<>();
+                l.add(g.name());
+                for (String d : g.description()) l.add(LABEL + d);
+                l.add(LINE);
+                if (!e().meets(s, g.unlock())) { for (String req : g.unlock().describe()) l.add(BAD + "✖ " + LABEL + req); return l; }
+                l.add(LABEL + "Owned <white>" + NumberFormatter.format(s.data.cosmicAmount(g.id())));
+                l.add(LABEL + "Cost <#FFD45C>✦" + NumberFormatter.format(e().cosmicCost(s, g, 1)));
+                l.add(LINE);
+                l.add(GOOD + "▶ Right-click buy 1" + LABEL + " · sneak: buy 10");
+                return l;
             }));
         }
         return rows;

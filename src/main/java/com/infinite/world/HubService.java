@@ -256,13 +256,13 @@ public final class HubService {
     private void buildTerminals() {
         // west wall faces east, east wall faces west
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 0.5), new Vector(1, 0, 0),
-                "<#4FD8FF><bold>UPGRADES", content.upgradeTabs()));
+                "<#4FD8FF><bold>UPGRADE FORGE", "Boosts bought with cash", List.of("Spend cash on boosts that last", "until your next prestige.", "", "<#5CFF9D>▶<#8C93A8> affordable  <#FF5C5C>✖<#8C93A8> too expensive", "<#5CFF9D>✔<#8C93A8> maxed  <#5A6072>🔒<#8C93A8> locked"), content.upgradeTabs()));
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 9.5), new Vector(1, 0, 0),
-                "<#B98CFF><bold>RESEARCH LAB", content.researchTabs()));
+                "<#B98CFF><bold>RESEARCH LAB", "Science that survives every prestige", List.of("Research Points (✎) trickle in", "over time once the lab unlocks.", "", "Each branch is a tech tree:", "finish nodes to reveal the next."), content.researchTabs()));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 0.5), new Vector(-1, 0, 0),
-                "<#FF6BE6><bold>ASCENSION CORE", content.ascensionTabs()));
+                "<#FF6BE6><bold>ASCENSION CORE", "Reset to grow stronger", List.of("Reset layers trade progress for", "permanent currencies.", "", "Right-click twice to confirm.", "Spend the rewards in the shops", "on the other tabs."), content.ascensionTabs()));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 9.5), new Vector(-1, 0, 0),
-                "<#5CFFEA><bold>CONTROL ROOM", content.controlTabs()));
+                "<#5CFFEA><bold>CONTROL ROOM", "Automation, records and settings", List.of("Turn automation on and off,", "track achievements and stats,", "and change your settings.", "", "Sneak + right-click an automation", "to change how it behaves."), content.controlTabs()));
     }
 
     private void buildDecor() {

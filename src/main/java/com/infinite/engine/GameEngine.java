@@ -101,11 +101,6 @@ public final class GameEngine {
             if (u == null) continue;
             for (Effect ef : u.effects()) s.apply(ef, e.getValue());
         }
-        for (String a : d.achievements()) {
-            AchievementDef def = c.achievementById.get(a);
-            if (def == null) continue;
-            for (Effect ef : def.rewardEffects()) s.apply(ef, 1);
-        }
         return s;
     }
 
@@ -634,7 +629,7 @@ public final class GameEngine {
 
     // ============================================================================ achievements
 
-    /** Grants every newly satisfied achievement and its rewards. Returns the granted definitions. */
+    /** Grants every newly satisfied achievement (achievements give no rewards). Returns the granted definitions. */
     public List<AchievementDef> checkAchievements(PlayerSession s) {
         List<AchievementDef> granted = null;
         PlayerData d = s.data;
@@ -642,18 +637,10 @@ public final class GameEngine {
             if (d.hasAchievement(a.id())) continue;
             if (!meets(s, a.requirement())) continue;
             if (!d.grantAchievement(a.id())) continue;
-            BigDecimal cash = BigMath.mul(a.rewardCash(), s.stats.multiplier("cash.rewards"));
-            if (a.rewardIncomeSeconds() > 0)
-                cash = BigMath.add(cash, BigMath.mul(BigMath.mul(s.income, BigMath.of(a.rewardIncomeSeconds())), s.stats.multiplier("cash.rewards")));
-            if (cash.signum() > 0) earn(d, BigMath.normalize(cash));
-            if (a.rewardCores().signum() > 0) d.addBalance(Currency.ENERGY_CORES, a.rewardCores());
-            if (!a.rewardEffects().isEmpty()) s.statsDirty = true;
             if (granted == null) granted = new ArrayList<>();
             granted.add(a);
         }
-        if (granted == null) return List.of();
-        if (s.statsDirty) refresh(s);
-        return granted;
+        return granted == null ? List.of() : granted;
     }
 
     /** Ticks the achievement timer; returns true when a check is due (avoids checking every tick). */

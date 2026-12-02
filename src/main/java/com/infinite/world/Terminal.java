@@ -2,6 +2,7 @@ package com.infinite.world;
 
 import com.infinite.Infinite;
 import com.infinite.engine.PlayerSession;
+import com.infinite.util.Text;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -31,14 +32,18 @@ public final class Terminal {
     /** left = left-click (attack), sneak = player sneaking. */
     public interface Action { void click(Player p, boolean left, boolean sneak); }
 
-    public record Row(String text, Action action) {
-        public static Row info(String text) { return new Row(text, null); }
+    /** A clickable line. {@code lore} is shown in the inspector panel when the row is selected. */
+    public record Row(String text, Action action, java.util.function.Supplier<List<String>> lore) {
+        public Row(String text, Action action) { this(text, action, null); }
+        public static Row info(String text) { return new Row(text, null, null); }
     }
 
     public record Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows) {}
 
     private final Infinite plugin;
     private final String title;
+    private final String subtitle;
+    private final List<String> guide;
     private final List<Tab> tabs;
     private final World world;
     private final Location anchor;   // on the wall, panel centre, at floor height
@@ -50,8 +55,9 @@ public final class Terminal {
     private final Map<UUID, TextDisplay[]> texts = new HashMap<>();
     private final Map<UUID, int[]> state = new HashMap<>();     // player -> {tab, page}
     private final Map<UUID, List<Row>> lastRows = new HashMap<>();
+    private final Map<UUID, Integer> selected = new HashMap<>();   // player -> absolute row index
 
-    public Terminal(Infinite plugin, World world, Location anchor, Vector facing, String title, List<Tab> tabs) {
+    public Terminal(Infinite plugin, World world, Location anchor, Vector facing, String title, String subtitle, List<String> guide, List<Tab> tabs) {
         this.plugin = plugin;
         this.world = world;
         this.anchor = anchor.clone();
@@ -59,6 +65,8 @@ public final class Terminal {
         this.right = this.facing.clone().multiply(-1).crossProduct(new Vector(0, 1, 0)).normalize();
         this.yaw = (float) Math.toDegrees(Math.atan2(-this.facing.getX(), this.facing.getZ()));
         this.title = title;
+        this.subtitle = subtitle;
+        this.guide = guide;
         this.tabs = tabs;
         build();
     }
@@ -86,6 +94,13 @@ public final class Terminal {
             shared.add(Holo.block(world, at(s * 2.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.25f, 5.0f, 0.25f, 0f, true, false));
             shared.add(Holo.block(world, at(s * 2.2, 0, 0.05), Material.SEA_LANTERN, 0.3f, 0.3f, 0.3f, 5.0f, true, true));
         }
+        // inspector panel (lore) to the viewer's right
+        Location ins = at(3.75, 0, 0.02);
+        shared.add(Holo.block(world, ins, Material.BLACK_STAINED_GLASS, 2.7f, 3.9f, 0.04f, 0.9f, true, false));
+        shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 4.8f, true, true));
+        shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 0.85f, true, true));
+        shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.2f, 4.9f, 0.2f, 0f, true, false));
+        shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.AMETHYST_BLOCK, 0.26f, 0.26f, 0.26f, 4.9f, true, true));
         // shared hitboxes: 3 cells per row, 3 footer buttons
         for (int r = 0; r < ROWS; r++) {
             for (int c = -1; c <= 1; c++) {
@@ -106,12 +121,15 @@ public final class Terminal {
 
     public void addPlayer(Player p) {
         removePlayer(p);
-        TextDisplay[] t = new TextDisplay[ROWS + 2];
+        TextDisplay[] t = new TextDisplay[ROWS + 3];
         t[0] = Holo.text(world, at(0, 4.35, 0.08), true, false, 0.9f);
         for (int r = 0; r < ROWS; r++) t[r + 1] = Holo.text(world, at(0, rowY(r) - 0.1, 0.08), true, false, 0.6f);
         t[ROWS + 1] = Holo.text(world, at(0, 0.6, 0.08), true, false, 0.55f);
+        t[ROWS + 2] = Holo.text(world, at(3.75, 1.0, 0.08), true, false, 0.5f);
+        t[ROWS + 2].setLineWidth(230);
         for (TextDisplay d : t) {
-            d.setAlignment(TextDisplay.TextAlignment.CENTER);
+            if (d != t[ROWS + 2]) d.setAlignment(TextDisplay.TextAlignment.CENTER);
+            else d.setAlignment(TextDisplay.TextAlignment.LEFT);
             p.showEntity(plugin, d);
         }
         texts.put(p.getUniqueId(), t);
@@ -123,6 +141,7 @@ public final class Terminal {
         TextDisplay[] t = texts.remove(p.getUniqueId());
         if (t != null) for (TextDisplay d : t) d.remove();
         lastRows.remove(p.getUniqueId());
+        selected.remove(p.getUniqueId());
     }
 
     public void forget(UUID id) { state.remove(id); }
@@ -146,18 +165,40 @@ public final class Terminal {
         int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
         if (st[1] >= pages) st[1] = pages - 1;
         int start = st[1] * ROWS;
+        Integer sel = selected.get(p.getUniqueId());
         List<Row> shown = new ArrayList<>();
+        Row selRow = null;
         for (int i = 0; i < ROWS; i++) {
             Row r = start + i < rows.size() ? rows.get(start + i) : null;
             shown.add(r);
-            Holo.set(t[i + 1], r == null ? "" : r.text());
+            boolean isSel = r != null && sel != null && sel == start + i;
+            if (isSel) selRow = r;
+            Holo.set(t[i + 1], r == null ? "" : isSel ? "<#FFD45C>› </#FFD45C>" + r.text() + "<#FFD45C> ‹" : r.text());
+            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(90, 255, 212, 92) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
+        if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
         lastRows.put(p.getUniqueId(), shown);
-        Holo.set(t[0], title + (vis.size() > 1 ? "\n<#8C93A8>" + tab.name() : "\n<#8C93A8>" + tab.name()));
-        String tabsLine = vis.size() > 1 ? "<#4FD8FF>⟳ " + tab.name() + " <#5A6072>(" + (st[0] + 1) + "/" + vis.size() + ")" : "<#5A6072>" + tab.name();
-        Holo.set(t[ROWS + 1], (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev") + "       " + tabsLine + "       "
-                + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶") + "\n<#5A6072>Page " + (st[1] + 1) + "/" + pages
-                + "  ·  Right-click: use  ·  Left-click: info");
+        Holo.set(t[0], title + "\n<#8C93A8><italic>" + subtitle);
+        StringBuilder tabsLine = new StringBuilder();
+        for (int i = 0; i < vis.size(); i++) {
+            if (i > 0) tabsLine.append(" <#2A2F3C>│ ");
+            String n = Text.strip(vis.get(i).name());
+            tabsLine.append(i == st[0] ? "<#4FD8FF><bold>" + n + "</bold>" : "<#5A6072>" + n);
+        }
+        Holo.set(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
+                + "      <#8C93A8>Switch tab ⟳ <#5A6072>Page " + (st[1] + 1) + "/" + pages + "      "
+                + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶"));
+        List<String> lore = selRow != null && selRow.lore() != null ? selRow.lore().get() : null;
+        StringBuilder li = new StringBuilder();
+        if (lore != null) {
+            li.append("<#B98CFF><bold>INSPECTOR</bold>\n");
+            for (String l : lore) li.append(l).append('\n');
+        } else {
+            li.append("<#B98CFF><bold>HOW TO USE</bold>\n");
+            for (String l : guide) li.append("<#8C93A8>").append(l).append('\n');
+            li.append("\n<#5A6072>Left-click any line to inspect it.\n<#5A6072>Right-click to use it.");
+        }
+        Holo.set(t[ROWS + 2], li.toString().strip());
     }
 
     /** Returns true if the entity is one of this terminal's hitboxes. */
@@ -166,13 +207,17 @@ public final class Terminal {
         if (code == null) return false;
         int[] st = state.computeIfAbsent(p.getUniqueId(), k -> new int[]{0, 0});
         switch (code) {
-            case -1 -> { if (st[1] > 0) st[1]--; }
-            case -3 -> st[1]++;
-            case -2 -> { st[0]++; st[1] = 0; }
+            case -1 -> { if (st[1] > 0) st[1]--; selected.remove(p.getUniqueId()); }
+            case -3 -> { st[1]++; selected.remove(p.getUniqueId()); }
+            case -2 -> { st[0]++; st[1] = 0; selected.remove(p.getUniqueId()); }
             default -> {
                 List<Row> rows = lastRows.get(p.getUniqueId());
                 Row r = rows == null || code >= rows.size() ? null : rows.get(code);
-                if (r != null && r.action() != null) r.action().click(p, left, p.isSneaking());
+                if (r != null) {
+                    if (r.lore() != null) selected.put(p.getUniqueId(), st[1] * ROWS + code);
+                    boolean inspectOnly = left && r.lore() != null;
+                    if (r.action() != null && !inspectOnly) r.action().click(p, left, p.isSneaking());
+                }
             }
         }
         plugin.actions().sound(p, "minecraft:ui.button.click");
