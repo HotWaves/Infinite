@@ -471,6 +471,50 @@ public final class HubService {
         return sb.toString();
     }
 
+    /** "Next goal" boss bar: the next locked generator (or first reset layer) and progress toward it. */
+    private void updateGoalBar(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        if (tutorial != null && tutorial.active(s)) {   // the tutorial's own bar takes this slot
+            var old = goalBars.remove(p.getUniqueId());
+            if (old != null) p.hideBossBar(old);
+            return;
+        }
+        String name = null;
+        com.infinite.model.Requirement req = null;
+        for (GeneratorDef g : e.content().generators)
+            if (!e.generatorUnlocked(s, g)) { name = Text.strip(g.name()); req = g.unlock(); break; }
+        LayerDef l = e.content().layers.getFirst();
+        if (name == null && !e.layerUnlocked(s, l)) { name = Text.strip(l.name()); req = l.unlock(); }
+        var bar = goalBars.get(p.getUniqueId());
+        if (name == null) {
+            if (bar != null) { p.hideBossBar(bar); goalBars.remove(p.getUniqueId()); }
+            return;
+        }
+        double sum = 0;
+        int n = 0;
+        for (var c : req.conditions()) {
+            n++;
+            BigDecimal actual = e.metric(s, c.key());
+            if (c.test(actual)) { sum += 1; continue; }
+            if (c.value().signum() > 0 && actual.signum() > 0) {
+                // log scale so huge targets (10Qa) still show visible movement
+                double a = Math.log10(actual.doubleValue() + 1), t = Math.log10(c.value().doubleValue() + 1);
+                sum += t <= 0 ? 0 : Math.max(0, Math.min(1, a / t));
+            }
+        }
+        float progress = n == 0 ? 1f : (float) Math.max(0, Math.min(1, sum / n));
+        var title = Text.mm("<#FFD45C><bold>NEXT GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#8C93A8>"
+                + Text.escape(String.join(", ", req.describe())) + " <#5A6072>(" + Math.round(progress * 100) + "%)");
+        if (bar == null) {
+            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_20);
+            goalBars.put(p.getUniqueId(), bar);
+            p.showBossBar(bar);
+        } else {
+            if (!title.equals(bar.name())) bar.name(title);
+            if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
+        }
+    }
+
     // ================================================================== leaderboard
 
     private static final float LB_TEXT = 0.55f;
