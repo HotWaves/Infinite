@@ -33,8 +33,10 @@ public final class Terminal {
     public interface Action { void click(Player p, boolean left, boolean sneak); }
 
     /** A clickable line. {@code lore} is shown in the inspector panel when the row is selected. */
-    public record Row(String text, Action action, java.util.function.Supplier<List<String>> lore) {
-        public Row(String text, Action action) { this(text, action, null); }
+    /** {@code highlight}: the row the tutorial or goal tip wants the player to use (gold glow + arrow). */
+    public record Row(String text, Action action, java.util.function.Supplier<List<String>> lore, boolean highlight) {
+        public Row(String text, Action action, java.util.function.Supplier<List<String>> lore) { this(text, action, lore, false); }
+        public Row(String text, Action action) { this(text, action, null, false); }
         public static Row info(String text) { return new Row(text, null, null); }
     }
 
@@ -204,8 +206,13 @@ public final class Terminal {
             shown.add(r);
             boolean isSel = r != null && sel != null && sel == start + i;
             if (isSel) selRow = r;
-            Holo.fit(t[i + 1], r == null ? "" : isSel ? "<#7FD4FF>▸ </#7FD4FF>" + r.text() + "<#7FD4FF> ◂" : r.text(), 0.6f, 3.7);
-            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(60, 79, 160, 255) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
+            boolean hl = r != null && r.highlight();
+            String txt = r == null ? "" : isSel ? "<#7FD4FF>▸ </#7FD4FF>" + r.text() + "<#7FD4FF> ◂"
+                    : hl ? "<#FFD98A><bold>➜</bold></#FFD98A> " + r.text() + " <#FFD98A><bold>←</bold>" : r.text();
+            Holo.fit(t[i + 1], txt, 0.6f, 3.7);
+            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(60, 79, 160, 255)
+                    : hl ? org.bukkit.Color.fromARGB(((int) (System.currentTimeMillis() / 500) % 2 == 0) ? 90 : 45, 255, 200, 90)
+                    : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
         lastRows.put(p.getUniqueId(), shown);
@@ -218,6 +225,19 @@ public final class Terminal {
             String col = done ? "<#7FE8B6>" : i == st[0] ? "<#4FD8FF>" : "<#5A6072>";
             tabsLine.append(i == st[0] ? col + "<bold>" + n + "</bold>" : col + n).append(done ? " ✔" : "");
         }
+        // the highlighted (recommended) row lives on another tab or page: say where
+        String where = null;
+        boolean onScreen = shown.stream().anyMatch(r -> r != null && r.highlight());
+        if (!onScreen) {
+            for (int ti = 0; ti < vis.size() && where == null; ti++) {
+                List<Row> rs = ti == st[0] ? rows : vis.get(ti).rows().apply(p, s);
+                for (int ri = 0; ri < rs.size(); ri++) if (rs.get(ri).highlight()) {
+                    where = ti == st[0] ? "page " + (ri / ROWS + 1) : Text.strip(vis.get(ti).name()) + " tab";
+                    break;
+                }
+            }
+        }
+        if (where != null) tabsLine.append("\n<#FFD98A><bold>➜</bold> Recommended upgrade on the ").append(where);
         Holo.fit(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
                 + "      <#8C93A8>Switch tab ⟳ <#5A6072>Page " + (st[1] + 1) + "/" + pages + "      "
                 + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶"), 0.55f, 3.8);

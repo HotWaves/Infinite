@@ -68,6 +68,10 @@ public final class HubService {
     private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
     private final Map<UUID, net.kyori.adventure.bossbar.BossBar> goalBars = new HashMap<>();
     private Tutorial tutorial;
+    private final Map<UUID, net.kyori.adventure.bossbar.BossBar> stepBars = new HashMap<>();
+    /** What the goal system currently recommends to each player (refreshed every update). */
+    record Tip(String text, String target, String label, String upgrade) {}
+    private final Map<UUID, Tip> tips = new HashMap<>();
     /** While building a lockable station, its parts are hidden by default and recorded here. */
     private Station decoStation;
     private final Map<Station, List<Display>> stationParts = new java.util.EnumMap<>(Station.class);
@@ -212,7 +216,15 @@ public final class HubService {
     /** Every 5 ticks: tutorial guidance for everyone in the hub. */
     public void tickTutorial() {
         if (!enabled() || tutorial == null) return;
-        for (Player p : world.getPlayers()) if (holograms.containsKey(p.getUniqueId())) tutorial.tick(p);
+        for (Player p : world.getPlayers()) {
+            if (!holograms.containsKey(p.getUniqueId())) continue;
+            PlayerSession s = plugin.players().get(p);
+            if (s == null) continue;
+            if (tutorial.active(s)) { tutorial.tick(p); continue; }
+            Tip t = tips.get(p.getUniqueId());
+            if (t == null) tutorial.unguide(p);
+            else tutorial.guide(p, tutorialTarget(t.target()), t.target(), t.label());
+        }
     }
 
     private Location station(Station s) {
@@ -423,8 +435,7 @@ public final class HubService {
     public void removePlayer(Player p) {
         stationsSeen.remove(p.getUniqueId());
         if (tutorial != null) tutorial.clear(p);
-        var gb = goalBars.remove(p.getUniqueId());
-        if (gb != null) p.hideBossBar(gb);
+        hideGoalBars(p);
         Map<String, TextDisplay> map = holograms.remove(p.getUniqueId());
         if (map != null) map.values().forEach(Entity::remove);
         List<Set<MachineModel.Part>> state = seen.remove(p.getUniqueId());
@@ -565,11 +576,7 @@ public final class HubService {
      */
     private void updateGoalBar(Player p, PlayerSession s) {
         GameEngine e = plugin.engine();
-        if (tutorial != null && tutorial.active(s)) {   // the tutorial's own bar takes this slot
-            var old = goalBars.remove(p.getUniqueId());
-            if (old != null) p.hideBossBar(old);
-            return;
-        }
+        if (tutorial != null && tutorial.active(s)) { hideGoalBars(p); return; }   // the tutorial's own bar takes this slot
         String name = null;
         com.infinite.model.Requirement req = null;
         for (GeneratorDef g : e.content().generators)
@@ -577,10 +584,7 @@ public final class HubService {
         LayerDef l = e.content().layers.getFirst();
         if (name == null && !e.layerUnlocked(s, l)) { name = "Unlock " + Text.strip(l.name()); req = l.unlock(); }
         var bar = goalBars.get(p.getUniqueId());
-        if (name == null) {
-            if (bar != null) { p.hideBossBar(bar); goalBars.remove(p.getUniqueId()); }
-            return;
-        }
+        if (name == null) { hideGoalBars(p); return; }
         // first unmet condition is the one we guide toward
         com.infinite.model.Requirement.Condition cond = null;
         for (var c : req.conditions()) if (!c.test(e.metric(s, c.key()))) { cond = c; break; }
@@ -611,16 +615,105 @@ public final class HubService {
         frac = Math.max(0, Math.min(1, frac));
         float progress = (float) Math.max(0, Math.min(1, (step - 1 + frac) / 10.0));
         String stepText = new com.infinite.model.Requirement.Condition(cond.key(), ">=", java.math.BigDecimal.valueOf(Math.ceil(cp[step]))).describe();
-        var title = Text.mm("<#FFD98A><bold>GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#7FD4FF>Step " + step + "/10<#5A6072>: <#C9D2E3>"
-                + Text.escape(stepText) + " <#5A6072>· <#7FE8B6>" + Text.escape(tip(s, cond.key())));
+        Tip tip = bestTip(s, cond.key());
+        tips.put(p.getUniqueId(), tip);
+        var goalTitle = Text.mm("<#FFD98A><bold>GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#A3AEC7>" + Text.escape(cond.describe()));
+        var stepTitle = Text.mm("<#7FD4FF><bold>STEP " + step + "/10</bold> <#C9D2E3>" + Text.escape(stepText)
+                + (tip == null ? "" : " <#5A6072>· <#7FE8B6>➜ " + Text.escape(tip.text())));
         if (bar == null) {
-            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_10);
+            bar = net.kyori.adventure.bossbar.BossBar.bossBar(goalTitle, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_10);
             goalBars.put(p.getUniqueId(), bar);
             p.showBossBar(bar);
         } else {
-            if (!title.equals(bar.name())) bar.name(title);
+            if (!goalTitle.equals(bar.name())) bar.name(goalTitle);
             if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
         }
+        var sb = stepBars.get(p.getUniqueId());
+        float sp = (float) frac;
+        if (sb == null) {
+            sb = net.kyori.adventure.bossbar.BossBar.bossBar(stepTitle, sp, net.kyori.adventure.bossbar.BossBar.Color.BLUE, net.kyori.adventure.bossbar.BossBar.Overlay.PROGRESS);
+            stepBars.put(p.getUniqueId(), sb);
+            p.showBossBar(sb);
+        } else {
+            if (!stepTitle.equals(sb.name())) sb.name(stepTitle);
+            if (Math.abs(sb.progress() - sp) > 0.001f) sb.progress(sp);
+        }
+    }
+
+    private void hideGoalBars(Player p) {
+        var a = goalBars.remove(p.getUniqueId());
+        if (a != null) p.hideBossBar(a);
+        var b = stepBars.remove(p.getUniqueId());
+        if (b != null) p.hideBossBar(b);
+        tips.remove(p.getUniqueId());
+    }
+
+    /** Upgrade to highlight on the boards: the tutorial's current one, else the goal tip's. */
+    public String recommendedUpgrade(PlayerSession s) {
+        if (tutorial != null && tutorial.active(s)) {
+            String f = tutorial.focusUpgrade(s);
+            return f == null || f.isEmpty() ? null : f;
+        }
+        Tip t = tips.get(s.data.uuid());
+        return t == null ? null : t.upgrade();
+    }
+
+    /**
+     * Picks the purchase that pays for itself soonest: for every next generator and every production upgrade,
+     * estimate the income it adds, then score = cost / added income (payback) + time still needed to afford
+     * it. Non-production upgrades (offline, storage...) are never suggested. Suggests collecting when the
+     * Collector holds the missing cash.
+     */
+    private Tip bestTip(PlayerSession s, String goalKey) {
+        GameEngine e = plugin.engine();
+        if (goalKey.endsWith("_count")) return new Tip("reset at the Ascension Core", "terminal:2", "Ascension Core", null);
+        double income = Math.max(1e-9, s.income().doubleValue());
+        double cash = s.data.cash().doubleValue();
+        double stored = e.autoCollectActive(s) ? 0 : s.data.uncollected().doubleValue();
+        double global = s.globalMultiplier().doubleValue();
+        double bestScore = Double.MAX_VALUE, bestCost = 0;
+        Tip best = null;
+        List<GeneratorDef> gens = e.content().generators;
+        for (int i = 0; i < gens.size() && i < machines.size(); i++) {
+            GeneratorDef g = gens.get(i);
+            if (!e.generatorUnlocked(s, g)) continue;
+            var q = e.quote(s, g, "1");
+            if (q.status() == GameEngine.Status.MAXED || q.status() == GameEngine.Status.LOCKED || q.cost().signum() <= 0) continue;
+            long owned = s.data.owned(g.id());
+            double genInc = s.generatorIncome(g.id()).doubleValue();
+            double per = owned > 0 ? genInc / owned : g.baseProduction().doubleValue() * global;
+            double gain = per;
+            if (g.milestoneEvery() > 0 && (owned + 1) % g.milestoneEvery() == 0) gain += (genInc + per) * (g.milestoneMultiplier().doubleValue() - 1);
+            double cost = q.cost().doubleValue();
+            double score = score(cost, gain, cash + stored, income);
+            if (score < bestScore) { bestScore = score; bestCost = cost; best = new Tip("buy a " + Text.strip(g.name()), "pad:" + i, "Buy " + Text.strip(g.name()), null); }
+        }
+        for (var u : e.content().tree("upgrades")) {
+            GameEngine.Status st = e.upgradeStatus(s, u);
+            if (st != GameEngine.Status.OK && st != GameEngine.Status.NOT_ENOUGH) continue;
+            double gain = 0;
+            for (var ef : u.effects()) {
+                String stat = ef.stat();
+                if (stat.startsWith("production.gen.") && ef.mode() == com.infinite.model.Effect.Mode.MULT)
+                    gain += s.generatorIncome(stat.substring("production.gen.".length())).doubleValue() * (ef.value() - 1);
+                else if ((stat.equals("production.global") || stat.equals("production.generators")) && ef.mode() == com.infinite.model.Effect.Mode.MULT)
+                    gain += income * (ef.value() - 1);
+                else if ((stat.equals("production.global") || stat.equals("production.generators")) && ef.mode() == com.infinite.model.Effect.Mode.ADD)
+                    gain += income * ef.value() / (1 + s.stats().additive(stat));
+            }
+            if (gain <= 0) continue;
+            double cost = e.upgradeCost(s, u).doubleValue();
+            double score = score(cost, gain, cash + stored, income);
+            if (score < bestScore) { bestScore = score; bestCost = cost; best = new Tip("buy " + Text.strip(u.name()) + " (Upgrade Forge)", "terminal:0", "Buy " + Text.strip(u.name()), u.id()); }
+        }
+        if (best == null) return null;
+        if (cash < bestCost && cash + stored >= bestCost)
+            return new Tip("collect, then " + best.text(), "station:COLLECTOR", "Collect your cash", best.upgrade());
+        return best;
+    }
+
+    private static double score(double cost, double gain, double have, double income) {
+        return cost / gain + Math.max(0, (cost - have) / income);
     }
 
     /**
@@ -729,26 +822,6 @@ public final class HubService {
         return Math.ceil(v / mag) * mag;
     }
 
-    /** The most useful action right now for the given goal metric. */
-    private String tip(PlayerSession s, String key) {
-        GameEngine e = plugin.engine();
-        if (key.endsWith("_count")) return "Tip: reset at the Ascension Core";
-        for (var u : e.content().tree("upgrades"))
-            if (e.upgradeStatus(s, u) == GameEngine.Status.OK) return "Tip: buy " + Text.strip(u.name()) + " at the Upgrade Forge";
-        GeneratorDef best = null;
-        double bestRatio = 0;
-        for (GeneratorDef g : e.content().generators) {
-            if (!e.generatorUnlocked(s, g)) continue;
-            var q = e.quote(s, g, "1");
-            if (q.cost().signum() <= 0) continue;
-            double ratio = s.generatorIncome(g.id()).doubleValue() / Math.max(1, s.data.owned(g.id())) / q.cost().doubleValue();
-            if (s.data.owned(g.id()) == 0) ratio = Double.MAX_VALUE / 2;   // a new machine type is always worth it
-            if (best == null || ratio > bestRatio) { best = g; bestRatio = ratio; }
-        }
-        if (s.data.uncollected().signum() > 0 && !e.autoCollectActive(s) && s.data.uncollected().compareTo(s.data.cash()) > 0)
-            return "Tip: collect your cash at the Collector";
-        return best == null ? "Tip: keep collecting" : "Tip: buy " + Text.strip(best.name()) + "s";
-    }
 
     // ================================================================== leaderboard
 

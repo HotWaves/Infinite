@@ -76,8 +76,9 @@ public final class TerminalContent {
             case LOCKED, PREREQUISITE -> DIM + "locked";
             default -> (st == GameEngine.Status.OK ? GOLD : BAD) + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
         };
+        boolean hl = u.id().equals(plugin.hub().recommendedUpgrade(s));
         return new Row(icon + " " + name + "  " + pips(lvl, u.maxLevel(), locked) + "  " + cost,
-                (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u));
+                (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u), hl);
     }
 
     /** Level as pips (●●●○○) for short tracks, "7/15" for long ones. */

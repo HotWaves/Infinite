@@ -165,9 +165,7 @@ public final class Tutorial {
     public void clear(Player p) {
         BossBar b = bars.remove(p.getUniqueId());
         if (b != null) p.hideBossBar(b);
-        TextDisplay m = markers.remove(p.getUniqueId());
-        if (m != null) m.remove();
-        hideArrow(p);
+        unguide(p);
         shownStep.remove(p.getUniqueId());
     }
 
@@ -189,18 +187,49 @@ public final class Tutorial {
         boolean proximityStep = i == 0 || i == steps.size() - 1;
         if ((proximityStep && dist < 4.5) || (!proximityStep && st.done().test(s))) { complete(p, s, i); return; }
 
-        tick++;
-        // bouncing marker over the target
+        guide(p, target, st.target(), Text.strip(targetName(st.target())));
+    }
+
+    // ================================================================== guidance (also used by the goal tips)
+
+    private final Map<UUID, String> markerKey = new HashMap<>();
+
+    /**
+     * Points the player at {@code target}: bouncing ▼ marker with {@code label} over it, a glowing arrow riding
+     * the player while they are more than a few blocks away, and a compass + distance in the action bar.
+     */
+    public void guide(Player p, Location target, String targetKey, String label) {
+        if (target == null || !target.getWorld().equals(p.getWorld())) return;
+        String key = targetKey + "|" + label;
         TextDisplay m = markers.get(p.getUniqueId());
-        if (m != null && m.isValid()) {
-            Location at = target.clone().add(0, markerHeight(st.target()) + ((tick / 4) % 2 == 0 ? 0.25 : 0), 0);
-            m.teleport(at);
+        if (m == null || !m.isValid() || !key.equals(markerKey.get(p.getUniqueId()))) {
+            if (m != null) m.remove();
+            m = Holo.text(target.getWorld(), target.clone().add(0, markerHeight(targetKey), 0), false, false, 1.0f);
+            m.text(Text.mm(H + "<bold>▼</bold>\n" + T + Text.escape(label)));
+            m.setBackgroundColor(Color.fromARGB(110, 8, 10, 18));
+            m.setTeleportDuration(4);
+            m.setBillboard(Display.Billboard.CENTER);
+            m.setAlignment(TextDisplay.TextAlignment.CENTER);
+            p.showEntity(plugin, m);
+            markers.put(p.getUniqueId(), m);
+            markerKey.put(p.getUniqueId(), key);
         }
+        tick++;
+        m.teleport(target.clone().add(0, markerHeight(targetKey) + ((tick / 4) % 2 == 0 ? 0.25 : 0), 0));
+        double dist = horizontal(p.getLocation(), target);
         if (dist <= 3.5) hideArrow(p);
         else {
             arrow(p, target);
-            if (tick % 2 == 0) p.sendActionBar(Text.mm(H + compass(p, target) + " " + T + Text.strip(targetName(st.target())) + D + " · " + (int) Math.round(dist) + "m"));
+            if (tick % 2 == 0) p.sendActionBar(Text.mm(H + compass(p, target) + " " + T + Text.escape(label) + D + " · " + (int) Math.round(dist) + "m"));
         }
+    }
+
+    /** Removes the marker and arrow (used when there is nothing to point at). */
+    public void unguide(Player p) {
+        TextDisplay m = markers.remove(p.getUniqueId());
+        if (m != null) m.remove();
+        markerKey.remove(p.getUniqueId());
+        hideArrow(p);
     }
 
     private static double markerHeight(String target) {
@@ -216,17 +245,6 @@ public final class Tutorial {
         });
         bar.name(Text.mm(H + "<bold>TUTORIAL " + (i + 1) + "/" + steps.size() + "</bold> " + D + "· " + T + st.objective()));
         bar.progress(Math.min(1f, i / (float) steps.size()));
-        // marker
-        TextDisplay old = markers.remove(p.getUniqueId());
-        if (old != null) old.remove();
-        TextDisplay m = Holo.text(target.getWorld(), target.clone().add(0, markerHeight(st.target()), 0), false, false, 1.0f);
-        m.text(Text.mm(H + "<bold>▼</bold>\n" + T + Text.strip(targetName(st.target()))));
-        m.setBackgroundColor(Color.fromARGB(110, 8, 10, 18));
-        m.setTeleportDuration(4);
-        m.setBillboard(Display.Billboard.CENTER);
-        m.setAlignment(TextDisplay.TextAlignment.CENTER);
-        p.showEntity(plugin, m);
-        markers.put(p.getUniqueId(), m);
         // briefing
         p.sendMessage(Text.mm(""));
         p.sendMessage(Text.mm(D + "━━━━━━━━ " + H + "<bold>TUTORIAL</bold> " + D + "· Step " + (i + 1) + " of " + steps.size() + " ━━━━━━━━"));
