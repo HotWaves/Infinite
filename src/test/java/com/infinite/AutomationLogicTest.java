@@ -43,7 +43,7 @@ class AutomationLogicTest {
         var f = new TestContent.Fixture();
         var auto = new AutomationLogic(f.engine);
         var layer = f.engine.content().layer("prestige");
-        f.engine.earn(f.data, new BigDecimal("6.6e9")); // pending (440)^0.38 = 10
+        f.engine.earn(f.data, new BigDecimal("2.6e9")); // pending (173)^0.45 = 10
         f.data.setBalance(Currency.ENERGY_CORES, new BigDecimal("20"));
         assertFalse(auto.shouldAutoReset(f.session, layer, 1.0, BigDecimal.ONE));
         assertTrue(auto.shouldAutoReset(f.session, layer, 0.5, BigDecimal.ONE));

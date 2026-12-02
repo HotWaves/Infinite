@@ -191,7 +191,7 @@ class BalanceSim {
         // prestige unlocks at $15M lifetime: a quick first reset, the run-up to Ascension is the longer goal
         assertTrue(active.firstPrestige >= 2 * 60 && active.firstPrestige <= 12 * 60, "active first prestige at " + active.firstPrestige + "s");
         assertTrue(average.firstPrestige > 0 && average.firstPrestige <= 20 * 60, "average first prestige at " + average.firstPrestige + "s");
-        assertTrue(active.firstAscension >= 15 * 60 && active.firstAscension <= 90 * 60, "active first ascension at " + active.firstAscension + "s");
+        assertTrue(active.firstAscension >= 4 * 60 && active.firstAscension <= 30 * 60, "active first ascension at " + active.firstAscension + "s");
     }
 
     /** 100 simulated hours per profile; run with -Dinfinite.longsim=true (slow). */

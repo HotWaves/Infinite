@@ -22,7 +22,7 @@ layers:
     gain-counters: [cores_since_singularity, cores_total, cores_since_ascension]
     coefficient: 1
     divisor: 1.5e7
-    exponent: 0.38
+    exponent: 0.45
     minimum-reward: 1
     unlock: 'lifetime >= 1.5e7'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
@@ -41,10 +41,10 @@ layers:
     claimed-counter: shards_claimed
     gain-counters: [shards_total]
     coefficient: 1
-    divisor: 2000
+    divisor: 10
     exponent: 0.2
     minimum-reward: 1
-    unlock: 'cores_since_ascension >= 2000'
+    unlock: 'cores_since_ascension >= 10'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network']
     keeps: ['Quantum Shards and Quantum upgrades', 'Your Specialization focus (upgrades reset)', 'Quantum Laboratory: Particles, discoveries and Lab Research', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
