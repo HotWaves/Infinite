@@ -8,14 +8,14 @@
 #  Abandoning removes the rules, no reward.
 #    effects: normal effect strings, active only during the experiment
 #    rules:   only-generators: [ids]  | no-cash-upgrades: true | no-network: true
-#    goal:    any requirement metric (run_earnings, cells, gen:<id>, ...) >= base * scale^completions
+#    goal:    any requirement metric (run_earnings, counter:made_<resource>_run, gen:<id>, ...) >= base * scale^completions
 #
 #  LAB RESEARCH: nodes bought with Quantum Particles (tree 'lab'). Discoveries require their
 #  experiment (unlock: 'counter:exp_<id> >= 1'). Kept through Ascension, reset by Singularity.
 # ============================================================
 settings:
   unlock: 'ascension_count >= 1'
-  resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
+  resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'counter:made_energy_cells_run']
 
 experiments:
   dilation:
@@ -49,11 +49,11 @@ experiments:
     icon: MAGMA_CREAM
     effects: ['network.efficiency.smelter ADD -0.5', 'network.efficiency.assembler ADD -0.5', 'network.efficiency.fabricator ADD -0.5', 'lab.particles MULT 2']
     rules-text: ['Network efficiency <#FF8A8A>−50%', 'Particle reward <#7FE8B6>x2']
-    goal: cells
-    goal-base: 15
-    goal-scale: 3
+    goal: counter:made_energy_cells_run
+    goal-base: 4
+    goal-scale: 1.25
     reward: 3
-    reward-scale: 1.6
+    reward-scale: 1.3
     unlock: 'prestige_count >= 3'
   monoculture:
     name: '<#9FE7FF>Monoculture'

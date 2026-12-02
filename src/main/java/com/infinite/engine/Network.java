@@ -8,7 +8,9 @@ import com.infinite.model.Currency;
 import com.infinite.util.BigMath;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -142,7 +144,11 @@ public final class Network {
             delta.merge(ex.resource(), r * dt, Double::sum);
         }
         long target = c().network.autoTarget();
-        for (NetworkSystem sys : c().systems) {
+        // downstream first: later systems (closer to the final product) get first claim on shared inputs,
+        // so e.g. the Cell Fabricator is never starved of Alloy by the Assembler; upstream takes the rest
+        List<NetworkSystem> order = new ArrayList<>(c().systems);
+        java.util.Collections.reverse(order);
+        for (NetworkSystem sys : order) {
             if (!systemUnlocked(s, sys)) continue;
             Mode m = mode(s, sys);
             if (m == Mode.OFF) continue;
@@ -165,6 +171,10 @@ public final class Network {
             for (var out : sys.outputs().entrySet()) {
                 double made = crafts * out.getValue().doubleValue() * eff;
                 d.addBalance(out.getKey(), BigMath.normalize(BigMath.of(made)));
+                // production counters for goals: made_<currency>_run (reset per run/experiment) and made_<currency>_total
+                String key = "made_" + out.getKey().name().toLowerCase(Locale.ROOT);
+                d.addCounter(key + "_run", BigMath.of(made));
+                d.addCounter(key + "_total", BigMath.of(made));
                 delta.merge(out.getKey(), made, Double::sum);
             }
             s.netCrafts.put(sys.id(), crafts / dt);

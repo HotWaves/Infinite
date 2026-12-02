@@ -35,6 +35,8 @@ class BalanceSim {
         long longestWall = 0, wallAt = 0;
         final List<Long> prestigeGaps = new ArrayList<>();
         int prestiges, ascensions, singularities, experimentsStarted, experimentsDone;
+        final java.util.Map<String, int[]> perExperiment = new java.util.TreeMap<>();   // id -> {started, done}
+        final List<Long> singularityTimes = new ArrayList<>();
     }
 
     static Result run(Profile pr, long hours, boolean verbose) {
@@ -54,6 +56,7 @@ class BalanceSim {
             if (e.specUnlocked(f.session) && e.specFocus(f.session) == null) e.setSpecFocus(f.session, pr.focus());
             if (e.network.unlocked(f.session) && e.network.divert(f.session) <= 0) e.network.setDivert(f.session, 0.2);
             for (String tree : List.of("upgrades", "specialization", "network", "lab", "dimension", "prestige_shop", "research", "quantum", "reality")) {
+                if (tree.equals("network") && e.lab.active(f.session) != null) continue;   // don't eat the components an experiment needs
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {
@@ -91,18 +94,30 @@ class BalanceSim {
                 if (act == null && t - lastPrestige <= pr.actEvery() && (r.prestiges + r.ascensions) % 3 == 0) {
                     var pick = e.content().experiments.stream().filter(x -> e.lab.experimentUnlocked(f.session, x))
                             .min(Comparator.comparingLong(x -> e.lab.completions(f.session, x))).orElse(null);
-                    if (pick != null && e.lab.start(f.session, pick.id()) == GameEngine.Status.OK) { expStart = t; r.experimentsStarted++; }
-                } else if (act != null && t - expStart > 1200) e.lab.abandon(f.session);
-                if (f.session.labCompleted != null) { f.session.labCompleted = null; r.experimentsDone++; }
+                    if (pick != null && e.lab.start(f.session, pick.id()) == GameEngine.Status.OK) {
+                        expStart = t; r.experimentsStarted++;
+                        r.perExperiment.computeIfAbsent(pick.id(), k -> new int[2])[0]++;
+                    }
+                } else if (act != null && t - expStart > 1200) {
+                    if (verbose && r.experimentsStarted < 40) note(r, f, t, "  abandon " + act.id() + " made=" + NumberFormatter.format(f.data.counter("made_energy_cells_run"))
+                            + " goal=" + NumberFormatter.format(e.lab.goal(f.session, act)) + " net=" + e.network.unlocked(f.session) + " div=" + e.network.divert(f.session)
+                            + " gens=" + f.data.generators() + " crafts=" + f.session.netCrafts);
+                    e.lab.abandon(f.session);
+                }
+                if (f.session.labCompleted != null) {
+                    r.perExperiment.computeIfAbsent(f.session.labCompleted.split("\\|")[0], k -> new int[2])[1]++;
+                    f.session.labCompleted = null; r.experimentsDone++;
+                }
             }
             if (e.lab.active(f.session) != null) continue;   // a sensible player finishes the experiment before resetting
             // resets, highest layer first
             if (e.layerUnlocked(f.session, singularity) && e.pendingReward(f.session, singularity).compareTo(singularity.minimumReward()) >= 0
-                    && e.pendingReward(f.session, singularity).compareTo(f.data.counter("essence_total").max(BigDecimal.ONE)) >= 0) {
+                    && e.pendingReward(f.session, singularity).compareTo(f.data.counter("essence_total").multiply(new BigDecimal("0.5")).max(BigDecimal.ONE)) >= 0) {
                 BigDecimal p = e.pendingReward(f.session, singularity);
                 e.performReset(f.session, singularity.id());
                 r.singularities++;
                 if (r.firstSingularity < 0) r.firstSingularity = t;
+                r.singularityTimes.add(t);
                 note(r, f, t, "SINGULARITY #" + r.singularities + " (+" + NumberFormatter.format(p) + ")");
                 lastPrestige = t; coresAtAsc = BigDecimal.ZERO; lastPurchase = t;
                 continue;
@@ -150,6 +165,14 @@ class BalanceSim {
                 r.prestiges, r.ascensions, r.singularities, r.experimentsDone, r.experimentsStarted, d(r.longestWall), d(r.wallAt));
     }
 
+    static String details(Result r) {
+        StringBuilder sb = new StringBuilder("   experiments (done/started):");
+        r.perExperiment.forEach((k, v) -> sb.append(' ').append(k).append('=').append(v[1]).append('/').append(v[0]));
+        sb.append("\n   singularities at:");
+        for (long t : r.singularityTimes) sb.append(' ').append(d(t));
+        return sb.append('\n').toString();
+    }
+
     static String d(long s) { return s < 0 ? "never" : NumberFormatter.duration(s); }
 
     @Test void pacing() {
@@ -174,9 +197,9 @@ class BalanceSim {
         if (!Boolean.getBoolean("infinite.longsim")) return;
         StringBuilder out = new StringBuilder("===== 100h SUMMARY =====\n");
         for (Profile p : List.of(ACTIVE, AVERAGE, CASUAL)) {
-            Result r = run(p, 100, p == ACTIVE);
+            Result r = run(p, Long.getLong("infinite.simhours", 100), p == ACTIVE);
             if (p == ACTIVE) System.out.println("===== ACTIVE 100h TIMELINE =====\n" + r.log);
-            out.append(summary(p, r));
+            out.append(summary(p, r)).append(details(r));
         }
         System.out.println(out);
     }

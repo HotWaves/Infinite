@@ -42,7 +42,7 @@ layers:
     gain-counters: [shards_total]
     coefficient: 1
     divisor: 2000
-    exponent: 0.15
+    exponent: 0.2
     minimum-reward: 1
     unlock: 'cores_since_ascension >= 2000'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network']
@@ -64,7 +64,7 @@ layers:
     divisor: 20
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'ascension_count >= 3 & shards_total >= 60'
+    unlock: 'ascension_count >= 5 & shards_total >= 300'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'counter:cores_since_ascension', 'tree:research', 'currency:RESEARCH_POINTS', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network', 'tree:lab', 'currency:QUANTUM_PARTICLES']
     keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Dimensional Production (Cosmic Energy, Exotic Matter, Dim. Research)', 'Reality upgrades', 'Achievements and statistics']
 

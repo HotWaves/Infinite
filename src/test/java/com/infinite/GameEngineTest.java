@@ -149,13 +149,13 @@ class GameEngineTest {
         f.engine.refresh(f.session);
         var r = f.engine.performReset(f.session, "ascension");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("2").compareTo(r.reward())); // (1e6/2000)^0.15 = 2.54
+        assertEquals(0, new BigDecimal("3").compareTo(r.reward())); // (1e6/2000)^0.2 = 3.47
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.ENERGY_CORES));
         assertEquals(0, f.data.level("core_power"));
         assertEquals(BigDecimal.ZERO, f.data.counter("cores_claimed"));
         assertEquals(BigDecimal.ZERO, f.data.counter(PlayerData.C_SINCE_ASCENSION));
         assertEquals(0, new BigDecimal("1e15").compareTo(f.data.counter(PlayerData.C_LIFETIME)));
-        assertEquals(0, new BigDecimal("2").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
+        assertEquals(0, new BigDecimal("3").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
         assertEquals(1, f.data.counterLong("ascension_count"));
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "ascension").status());
     }
@@ -178,7 +178,7 @@ class GameEngineTest {
 
     @Test void singularityAndCosmicGeneratorsCascade() {
         var f = new TestContent.Fixture();
-        f.data.counter("ascension_count", new BigDecimal("3"));
+        f.data.counter("ascension_count", new BigDecimal("5"));
         f.data.counter("shards_total", new BigDecimal("5000"));
         f.data.setBalance(Currency.QUANTUM_SHARDS, new BigDecimal("77"));
         f.data.level("generator_synergy", 2);
