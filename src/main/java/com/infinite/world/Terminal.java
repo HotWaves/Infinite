@@ -181,9 +181,9 @@ public final class Terminal {
         TextDisplay[] t = texts.get(p.getUniqueId());
         PlayerSession s = plugin.players().get(p);
         if (t == null || s == null) return;
-        boolean vis = unlocked == null || unlocked.test(s);
-        if (vis != shownTo.contains(p.getUniqueId())) setShown(p, vis, t);
-        if (!vis) return;
+        boolean open = unlocked == null || unlocked.test(s);
+        if (open != shownTo.contains(p.getUniqueId())) setShown(p, open, t);
+        if (!open) return;
         int[] st = state.get(p.getUniqueId());
         List<Tab> vis = visibleTabs(s);
         if (vis.isEmpty()) return;
