@@ -500,11 +500,32 @@ public final class HubService {
         }
         Holo.set(map.get("board"), boardText(p, s));
         researchHelp(p, s);
+        networkHelp(p, s);
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
     }
 
     // ================================================================== text
+
+    /** One-time explainer when the Production Network unlocks. */
+    private void networkHelp(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        if (s.data.settingBool("help.network", false) || !e.network.unlocked(s)) return;
+        s.data.setting("help.network", "true");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFB86B><bold>PRODUCTION NETWORK"), Text.mm("<#C9D2E3>Control Room · east wall")));
+            for (String line : List.of(
+                    "<#FFB86B><bold>⚙ PRODUCTION NETWORK</bold> <#5A6072>— Control Room terminal, Network tab",
+                    "<#C9D2E3>1. Set a <#FFD98A>Diversion</#FFD98A>: part of your cash production becomes <#C8A27A>Raw Ore</#C8A27A> (Basic/Steam/Nuclear)",
+                    "<#C9D2E3>   and <#7FE8FF>Crystal</#7FE8FF> (Plasma+). Less cash now, materials instead.",
+                    "<#C9D2E3>2. <#B8C4D6>Smelter</#B8C4D6> → Alloy, <#FFB86B>Assembler</#FFB86B> → Components, <#FFE45C>Cell Fabricator</#FFE45C> → Energy Cells.",
+                    "<#C9D2E3>3. <#FFE45C>Energy Cells ▮</#FFE45C> boost ALL production while you hold them.",
+                    "<#C9D2E3>Spend Alloy and Components on <white>Net Upgrades</white>. Prestige keeps the whole network."))
+                p.sendMessage(Text.mm(line));
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_SMITHING_TABLE_USE, 1f, 1f);
+        }, 80L);
+    }
 
     /** One-time explainer the first time Research is available (right after the first Prestige). */
     private void researchHelp(Player p, PlayerSession s) {
@@ -715,6 +736,10 @@ public final class HubService {
             return new Tip("choose a Specialization focus (Ascension Core)", "terminal:2", "Choose a Specialization", null);
         UpgradeDef spec = bestPermanent(s, GameEngine.SPEC_TREE, 0);
         if (spec != null) return new Tip("specialize: " + Text.strip(spec.name()) + " (Ascension Core)", "terminal:2", "Buy " + Text.strip(spec.name()), spec.id());
+        if (e.network.unlocked(s) && e.network.divert(s) <= 0)
+            return new Tip("set a Diversion in the Production Network (Control Room)", "terminal:3", "Start the Production Network", null);
+        UpgradeDef netUp = bestPermanent(s, "network", 0);
+        if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Control Room)", "terminal:3", "Buy " + Text.strip(netUp.name()), netUp.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
         if (rp != null) return new Tip("research " + Text.strip(rp.name()) + " (Research Lab)", "terminal:1", "Research " + Text.strip(rp.name()), rp.id());
         UpgradeDef shop = bestPermanent(s, "prestige_shop", 0);
@@ -799,6 +824,7 @@ public final class HubService {
                 double now = (plugin.engine().content().settings.coreBonusPercent() + s.stats().additive(stat)) / 100.0;
                 v += eff * (ef.value() / 100.0) / (1 + now * eff);
             }
+            else if (stat.startsWith("network.")) v += 0.25 * ef.value();   // feeds Energy Cells
             else if (stat.equals("spec.chain")) v += ef.value() * 3;            // ~10 levels of the tier below
             else if (stat.equals("spec.milestone")) v += ef.value() * 1.2;
             else if (stat.equals("spec.refund")) v += ef.value() * 0.8;

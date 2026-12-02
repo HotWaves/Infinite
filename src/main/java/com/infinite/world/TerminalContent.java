@@ -429,6 +429,9 @@ public final class TerminalContent {
     public List<Tab> controlTabs() {
         return List.of(
                 new Tab("Automation", null, this::automationRows),
+                new Tab("Network", s -> e().network.unlocked(s) || s.data.counterLong("prestige_count") >= 1, this::networkRows),
+                new Tab("Systems", e().network::unlocked, this::systemRows),
+                new Tab("Net Upgrades", e().network::unlocked, (p, s) -> treeRows(s, "network", null, null), s -> treeMaxed(s, "network", null)),
                 new Tab("Achievements", null, this::achievementRows),
                 new Tab("Statistics", null, (p, s) -> statRows(s)),
                 new Tab("Cosmos", s -> s.data.counterLong("singularity_count") > 0, (p, s) -> cosmicRows(s)),
@@ -438,6 +441,88 @@ public final class TerminalContent {
                                 (pl, left, sneak) -> { if (!left) s.data.setting("chat.purchases", Boolean.toString(!s.data.settingBool("chat.purchases", false))); }),
                         new Row((s.data.settingBool("hide.maxed", false) ? GOOD + "● " : BAD + "○ ") + LABEL + "Hide maxed upgrades",
                                 (pl, left, sneak) -> { if (!left) s.data.setting("hide.maxed", Boolean.toString(!s.data.settingBool("hide.maxed", false))); }))));
+    }
+
+    // ---------------------------------------------------------------- production network
+
+    private static final Currency[] NET_RES = {Currency.ORE, Currency.CRYSTAL, Currency.ALLOY, Currency.COMPONENTS, Currency.ENERGY_CELLS};
+
+    private String res(PlayerSession s, Currency c) {
+        double rate = s.netRates.getOrDefault(c, 0d);
+        String r = Math.abs(rate) < 1e-6 ? "" : (rate > 0 ? GOOD + " +" : BAD + " ") + NumberFormatter.format(BigMath.of(rate)) + "/s";
+        return c.color + c.symbol + " " + NumberFormatter.format(s.data.balance(c)) + " " + LABEL + c.display + r;
+    }
+
+    private List<Row> networkRows(Player viewer, PlayerSession s) {
+        var net = e().network;
+        List<Row> rows = new ArrayList<>();
+        if (!net.unlocked(s)) {
+            double f = e().progress(s, e().content().network.unlock());
+            rows.add(Row.info(BAD + "🔒 Production Network"));
+            rows.add(Row.info(LABEL + "Unlocks at " + String.join(", ", e().content().network.unlock().describe())));
+            rows.add(Row.info(Holo.bar(f, 18) + " <white>" + Math.round(f * 100) + "%"));
+            rows.add(Row.info(DIM + "Turn part of your production into materials,"));
+            rows.add(Row.info(DIM + "refine them and build Energy Cells."));
+            return rows;
+        }
+        double div = net.divert(s);
+        double step = e().content().network.divertStep(), max = e().content().network.maxDivert();
+        rows.add(new Row("<#FFD98A>Diversion <white><bold>" + Math.round(div * 100) + "%</bold> " + Holo.bar(div / max, 10)
+                + DIM + "  right +" + Math.round(step * 100) + "% · left −" + Math.round(step * 100) + "%",
+                (p, left, sneak) -> {
+                    double v = net.setDivert(s, net.divert(s) + (left ? -step : step) * (sneak ? 2 : 1));
+                    info(p, "<#FFD98A>Diversion " + Math.round(v * 100) + "% " + DIM + "of cash production goes to extractors");
+                }, () -> List.of("<#FFD98A><bold>Diversion</bold>", LABEL + "Share of your cash production sent", LABEL + "to the extractors instead of cash.", LINE,
+                        LABEL + "Cash income <white>−" + Math.round(net.divert(s) * 100) + "%",
+                        LABEL + "Raw Ore comes from Basic, Steam, Nuclear", LABEL + "Crystal comes from Plasma and above", LINE,
+                        GOOD + "Right-click +" + Math.round(step * 100) + "%" + LABEL + " · left-click −" + Math.round(step * 100) + "%", LABEL + "Sneak for double steps")));
+        for (Currency c : NET_RES) {
+            if (c == Currency.ENERGY_CELLS) {
+                rows.add(Row.info(res(s, c) + DIM + " · " + GOOD + "x" + NumberFormatter.format(BigMath.of(net.cellMultiplier(s))) + " production"));
+            } else rows.add(Row.info(res(s, c)));
+        }
+        return rows;
+    }
+
+    private List<Row> systemRows(Player viewer, PlayerSession s) {
+        var net = e().network;
+        List<Row> rows = new ArrayList<>();
+        for (var sys : e().content().systems) {
+            boolean un = net.systemUnlocked(s, sys);
+            if (!un) { rows.add(new Row(DIM + "🔒 " + Text.strip(sys.name()) + DIM + " · " + String.join(", ", sys.unlock().describe()), null)); continue; }
+            var mode = net.mode(s, sys);
+            double crafts = s.netCrafts.getOrDefault(sys.id(), 0d);
+            String state = mode == com.infinite.engine.Network.Mode.OFF ? BAD + "OFF"
+                    : crafts > 0 ? GOOD + (mode == com.infinite.engine.Network.Mode.AUTO ? "AUTO" : "ON") + DIM + " " + NumberFormatter.format(BigMath.of(crafts)) + "/s"
+                    : "<#FFD98A>" + (mode == com.infinite.engine.Network.Mode.AUTO ? "AUTO idle" : "starved");
+            rows.add(new Row(sys.name() + "  " + recipe(sys) + "  " + state, (p, left, sneak) -> {
+                var m = net.cycleMode(s, sys);
+                info(p, sys.name() + DIM + " → " + LABEL + m.name() + (m == com.infinite.engine.Network.Mode.AUTO ? DIM + " (runs while output < " + e().content().network.autoTarget() + ")" : ""));
+            }, () -> {
+                List<String> l = new ArrayList<>();
+                l.add(sys.name());
+                for (String d : sys.description()) l.add(LABEL + d);
+                l.add(LINE);
+                l.add(LABEL + "Recipe " + recipe(sys));
+                l.add(LABEL + "Speed <white>" + NumberFormatter.format(BigMath.of(net.speed(s, sys))) + DIM + " crafts/s");
+                l.add(LABEL + "Efficiency <white>" + Math.round(net.efficiency(s, sys) * 100) + "%");
+                l.add(LABEL + "Running <white>" + NumberFormatter.format(BigMath.of(s.netCrafts.getOrDefault(sys.id(), 0d))) + DIM + " crafts/s");
+                l.add(LABEL + "Mode <white>" + net.mode(s, sys).name());
+                l.add(LINE);
+                l.add(GOOD + "▶ Right-click: ON → OFF" + (s.stats().has("unlock.network_auto") ? " → AUTO" : ""));
+                if (!s.stats().has("unlock.network_auto")) l.add(DIM + "AUTO mode: Logistics AI (Net Upgrades)");
+                return l;
+            }));
+        }
+        return rows;
+    }
+
+    private static String recipe(com.infinite.config.GameContent.NetworkSystem sys) {
+        StringBuilder sb = new StringBuilder();
+        for (var in : sys.inputs().entrySet()) sb.append(sb.isEmpty() ? "" : "+").append(in.getKey().color).append(NumberFormatter.format(in.getValue())).append(in.getKey().symbol);
+        sb.append(DIM).append("→");
+        for (var out : sys.outputs().entrySet()) sb.append(out.getKey().color).append(NumberFormatter.format(out.getValue())).append(out.getKey().symbol);
+        return sb.toString();
     }
 
     private List<Row> automationRows(Player viewer, PlayerSession s) {

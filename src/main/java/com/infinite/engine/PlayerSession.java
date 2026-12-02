@@ -20,6 +20,9 @@ public final class PlayerSession {
     long lastAction;
     double echoTimer;
     double rpFraction;
+    /** Production Network: actual crafts/s per system and net change/s per resource over the last tick (display only). */
+    public final java.util.Map<String, Double> netCrafts = new java.util.HashMap<>();
+    public final java.util.Map<com.infinite.model.Currency, Double> netRates = new java.util.EnumMap<>(com.infinite.model.Currency.class);
     double achievementTimer;
     public final Map<String, Long> automationNext = new HashMap<>();
     public String buyMode = "1";

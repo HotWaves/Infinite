@@ -35,7 +35,11 @@ public final class GameEngine {
     public GameEngine(GameContent content, LongSupplier clock) {
         this.content = content;
         this.clock = clock;
+        this.network = new Network(this);
     }
+
+    /** Production Network (post-Prestige resource conversion). */
+    public final Network network;
 
     public GameContent content() { return content; }
     public void content(GameContent c) { this.content = c; }
@@ -212,7 +216,9 @@ public final class GameEngine {
         BigDecimal global = globalMultiplier(s);
         s.rawIncome = BigMath.normalize(raw);
         s.globalMultiplier = global;
-        s.income = BigMath.normalize(BigMath.mul(raw, global));
+        double divert = network.divert(s);
+        BigDecimal kept = divert > 0 ? BigMath.mul(raw, BigMath.of(1 - divert)) : raw;   // diverted share feeds the network
+        s.income = BigMath.normalize(BigMath.mul(kept, global));
         // per-generator display values include the global multiplier
         s.generatorIncome.replaceAll((k, v) -> BigMath.normalize(BigMath.mul(v, global)));
         double storageSec = c.settings.storageSeconds() + st.additive("storage.seconds");
@@ -239,6 +245,8 @@ public final class GameEngine {
             BigDecimal effective = exp == 1 ? cores : BigMath.powReal(cores, exp);
             m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(effective, BigMath.of(perCore))));
         }
+        double cells = network.cellMultiplier(s);
+        if (cells > 1) m = BigMath.mul(m, BigMath.of(cells));
         double automated = st.additive("spec.automated");
         if (automated > 0 && st.has("unlock.auto_buy")) m = BigMath.mul(m, BigMath.of(1 + automated));
         BigDecimal dm = d.balance(Currency.DARK_MATTER);
@@ -495,6 +503,7 @@ public final class GameEngine {
             if (whole > 0) d.addBalance(Currency.RESEARCH_POINTS, BigDecimal.valueOf(whole));
         }
         tickCosmic(s, dt);
+        network.tick(s, dt);
         double echo = s.stats.additive("quantum.echo");
         if (echo > 0) {
             s.echoTimer += dt;

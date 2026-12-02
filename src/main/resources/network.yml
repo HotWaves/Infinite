@@ -1,0 +1,153 @@
+# ============================================================
+#  Production Network — unlocked after Prestige. Runs on the shared hub's Control Room terminal.
+#
+#  1) Diversion: send 0..max-divert of your cash production into raw materials instead of cash.
+#     Each extractor turns diverted production into a raw resource:
+#        rate/s = diversion * per-generator * (owned of its source generators) * extraction multipliers
+#  2) Systems convert resources: every craft consumes 'inputs' and makes 'outputs' * efficiency.
+#        crafts/s = speed * (1 + speed upgrades)   (limited by available inputs)
+#     Modes: ON, OFF, AUTO (runs only while its first output is below auto-target; needs unlock.network_auto).
+#  3) Energy Cells boost all production while held: x(1 + cell-bonus * cells^cell-exponent).
+#  Resources, systems and Network upgrades are kept by Prestige and reset by Ascension.
+# ============================================================
+settings:
+  unlock: 'prestige_count >= 2'
+  max-divert: 0.5
+  divert-step: 0.05
+  cell-bonus: 0.05
+  cell-exponent: 0.5
+  auto-target: 200
+
+extractors:
+  ore:
+    resource: ORE
+    generators: [basic, steam, nuclear]
+    per-generator: 0.05
+    stat: network.ore
+  crystal:
+    resource: CRYSTAL
+    generators: [plasma, antimatter, singularity_core, stellar, void, chrono, infinity]
+    per-generator: 0.03
+    stat: network.crystal
+
+systems:
+  smelter:
+    name: '<#B8C4D6>Smelter'
+    description: ['Melts Raw Ore into Alloy.']
+    icon: BLAST_FURNACE
+    inputs: {ORE: 10}
+    outputs: {ALLOY: 1}
+    speed: 0.5
+    unlock: ''
+  assembler:
+    name: '<#FFB86B>Assembler'
+    description: ['Combines Alloy and Crystal', 'into Components.']
+    icon: CRAFTER
+    inputs: {ALLOY: 3, CRYSTAL: 5}
+    outputs: {COMPONENTS: 1}
+    speed: 0.25
+    unlock: 'gen:plasma >= 1'
+  fabricator:
+    name: '<#FFE45C>Cell Fabricator'
+    description: ['Builds Energy Cells from', 'Components and Alloy.']
+    icon: RESPAWN_ANCHOR
+    inputs: {COMPONENTS: 4, ALLOY: 2}
+    outputs: {ENERGY_CELLS: 1}
+    speed: 0.1
+    unlock: 'prestige_count >= 3'
+
+# Network upgrades (paid in network resources). Stats used by the network:
+#   network.speed.<system> ADD   network.efficiency.<system> ADD   network.ore / network.crystal ADD
+#   unlock.network_auto FLAG
+upgrades:
+  drill_bits:
+    name: '<#C8A27A>Diamond Drill Bits'
+    description: ['Raw Ore extraction <white>+50%</white> per level.']
+    icon: DIAMOND_PICKAXE
+    currency: ALLOY
+    cost: 5
+    cost-growth: 2.2
+    max-level: 8
+    effects: ['network.ore ADD 0.5']
+  smelter_speed:
+    name: '<#B8C4D6>Blast Furnaces'
+    description: ['Smelter speed <white>+50%</white> per level.']
+    icon: BLAST_FURNACE
+    currency: ALLOY
+    cost: 8
+    cost-growth: 2.3
+    max-level: 8
+    effects: ['network.speed.smelter ADD 0.5']
+  smelter_efficiency:
+    name: '<#B8C4D6>Flux Purifiers'
+    description: ['Smelter makes <white>+25%</white> Alloy per level.']
+    icon: HOPPER
+    currency: COMPONENTS
+    cost: 3
+    cost-growth: 2.5
+    max-level: 6
+    effects: ['network.efficiency.smelter ADD 0.25']
+  resonators:
+    name: '<#7FE8FF>Crystal Resonators'
+    description: ['Crystal extraction <white>+50%</white> per level.']
+    icon: AMETHYST_CLUSTER
+    currency: ALLOY
+    cost: 25
+    cost-growth: 2.4
+    max-level: 8
+    effects: ['network.crystal ADD 0.5']
+    unlock: 'gen:plasma >= 1'
+  assembler_speed:
+    name: '<#FFB86B>Robotic Arms'
+    description: ['Assembler speed <white>+50%</white> per level.']
+    icon: PISTON
+    currency: COMPONENTS
+    cost: 4
+    cost-growth: 2.4
+    max-level: 8
+    effects: ['network.speed.assembler ADD 0.5']
+  assembler_efficiency:
+    name: '<#FFB86B>Precision Tooling'
+    description: ['Assembler makes <white>+25%</white> Components per level.']
+    icon: SPYGLASS
+    currency: COMPONENTS
+    cost: 10
+    cost-growth: 2.6
+    max-level: 6
+    effects: ['network.efficiency.assembler ADD 0.25']
+  logistics:
+    name: '<#7FD4FF>Logistics AI'
+    description: ['Unlocks <white>AUTO</white> mode: a system only runs', 'while its output is below the target stock.']
+    icon: OBSERVER
+    currency: COMPONENTS
+    cost: 15
+    max-level: 1
+    effects: ['unlock.network_auto FLAG']
+  fabricator_speed:
+    name: '<#FFE45C>Cell Presses'
+    description: ['Cell Fabricator speed <white>+50%</white> per level.']
+    icon: RESPAWN_ANCHOR
+    currency: COMPONENTS
+    cost: 25
+    cost-growth: 2.5
+    max-level: 8
+    effects: ['network.speed.fabricator ADD 0.5']
+    unlock: 'prestige_count >= 3'
+  cell_overdrive:
+    name: '<#FFE45C>Cell Overdrive'
+    description: ['All production <white>x1.5</white> per level.', '<#7A8499>Spending cells lowers their stockpile bonus.']
+    icon: GLOWSTONE
+    currency: ENERGY_CELLS
+    cost: 10
+    cost-growth: 3
+    max-level: 6
+    effects: ['production.global MULT 1.5']
+  core_infusion:
+    name: '<#4FD8FF>Core Infusion'
+    description: ['Energy Core gain <white>+15%</white> per level.']
+    icon: CONDUIT
+    currency: ENERGY_CELLS
+    cost: 20
+    cost-growth: 3
+    max-level: 5
+    effects: ['gain.prestige ADD 0.15']

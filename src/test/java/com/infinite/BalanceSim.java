@@ -52,7 +52,8 @@ class BalanceSim {
             if (t % pr.actEvery() != 0) continue;
             boolean bought = false;
             if (e.specUnlocked(f.session) && e.specFocus(f.session) == null) e.setSpecFocus(f.session, pr.focus());
-            for (String tree : List.of("upgrades", "specialization", "prestige_shop", "research", "quantum", "reality")) {
+            if (e.network.unlocked(f.session) && e.network.divert(f.session) <= 0) e.network.setDivert(f.session, 0.2);
+            for (String tree : List.of("upgrades", "specialization", "network", "prestige_shop", "research", "quantum", "reality")) {
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {
@@ -125,10 +126,11 @@ class BalanceSim {
     }
 
     static void note(Result r, TestContent.Fixture f, long t, String what) {
-        r.log.append(String.format("%10s  %-34s mult=%-9s income=%-9s cores=%-8s shards=%-6s essence=%-6s rp/s=%s%n",
+        r.log.append(String.format("%10s  %-34s mult=%-9s income=%-9s cores=%-8s shards=%-6s essence=%-6s rp/s=%-6s cells=%s%n",
                 NumberFormatter.duration(t), what, NumberFormatter.format(f.session.globalMultiplier()), NumberFormatter.format(f.session.income()),
                 NumberFormatter.format(f.data.balance(Currency.ENERGY_CORES)), NumberFormatter.format(f.data.balance(Currency.QUANTUM_SHARDS)),
-                NumberFormatter.format(f.data.balance(Currency.COSMIC_ESSENCE)), NumberFormatter.format(f.session.researchRate())));
+                NumberFormatter.format(f.data.balance(Currency.COSMIC_ESSENCE)), NumberFormatter.format(f.session.researchRate()),
+                NumberFormatter.format(f.data.balance(Currency.ENERGY_CELLS))));
     }
 
     static String summary(Profile p, Result r) {

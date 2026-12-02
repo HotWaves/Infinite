@@ -29,7 +29,7 @@ import java.util.logging.Logger;
 public final class GameContent {
     public static final List<String> FILES = List.of(
             "config.yml", "generators.yml", "upgrades.yml", "prestige.yml", "research.yml",
-            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml");
+            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml", "network.yml");
 
     public final Settings settings;
     public final List<GeneratorDef> generators;
@@ -48,6 +48,21 @@ public final class GameContent {
     public final double dimensionBaseExponent;
     public final Map<String, SpecPath> specPaths;
     public final SpecSettings specSettings;
+    public final NetworkSettings network;
+    public final List<Extractor> extractors;
+    public final List<NetworkSystem> systems;
+
+    /** Production Network settings (network.yml). */
+    public record NetworkSettings(Requirement unlock, double maxDivert, double divertStep, double cellBonus, double cellExponent, long autoTarget) {
+        public static final NetworkSettings NONE = new NetworkSettings(Requirement.parse("prestige_count >= 2"), 0.5, 0.05, 0.05, 0.5, 200);
+    }
+
+    /** Turns diverted production of some generators into a raw resource. */
+    public record Extractor(String id, Currency resource, List<String> generators, double perGenerator, String stat) {}
+
+    /** A converter: each craft consumes inputs and makes outputs * efficiency. */
+    public record NetworkSystem(String id, String name, List<String> description, String icon, Map<Currency, BigDecimal> inputs,
+                                Map<Currency, BigDecimal> outputs, double speed, Requirement unlock, int order) {}
 
     /** A Generator Specialization path (see specializations.yml). */
     public record SpecPath(String id, String name, String color, String icon, List<String> description, String perk, int order) {}
@@ -98,6 +113,9 @@ public final class GameContent {
         dimensionBaseExponent = b.dimensionExponent;
         specPaths = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(b.specPaths));
         specSettings = b.specSettings;
+        network = b.network;
+        extractors = List.copyOf(b.extractors);
+        systems = List.copyOf(b.systems);
     }
 
     public List<UpgradeDef> tree(String id) { return trees.getOrDefault(id, List.of()); }
@@ -123,6 +141,7 @@ public final class GameContent {
         YamlConfiguration ach = files.apply("achievements.yml");
         YamlConfiguration msg = files.apply("messages.yml");
         YamlConfiguration spec = files.apply("specializations.yml");
+        YamlConfiguration net = files.apply("network.yml");
 
         b.settings = parseSettings(config, errors);
         b.messages = new Messages(msg);
@@ -203,6 +222,34 @@ public final class GameContent {
             for (UpgradeDef u : b.upgrades.values())
                 if (u.tree().equals("specialization") && (u.branch() == null || !b.specPaths.containsKey(u.branch())))
                     errors.add("specializations.yml/nodes/" + u.id() + ": unknown path '" + u.branch() + "'");
+        }
+
+        // ---- production network
+        if (net != null) {
+            b.network = new NetworkSettings(Requirement.parse(net.getString("settings.unlock", "prestige_count >= 2")),
+                    Math.max(0, Math.min(0.95, net.getDouble("settings.max-divert", 0.5))), Math.max(0.01, net.getDouble("settings.divert-step", 0.05)),
+                    net.getDouble("settings.cell-bonus", 0.05), net.getDouble("settings.cell-exponent", 0.5), net.getLong("settings.auto-target", 200));
+            ConfigurationSection es = net.getConfigurationSection("extractors");
+            if (es != null) for (String id : es.getKeys(false)) {
+                try {
+                    ConfigurationSection s = es.getConfigurationSection(id);
+                    b.extractors.add(new Extractor(id, Currency.parse(s.getString("resource", "ORE")), s.getStringList("generators"),
+                            s.getDouble("per-generator", 0.05), s.getString("stat", "network." + id)));
+                } catch (Exception e) { errors.add("network.yml/extractors/" + id + ": " + e.getMessage()); }
+            }
+            ConfigurationSection ss = net.getConfigurationSection("systems");
+            int so = 0;
+            if (ss != null) for (String id : ss.getKeys(false)) {
+                try {
+                    ConfigurationSection s = ss.getConfigurationSection(id);
+                    Map<Currency, BigDecimal> in = amounts(s.getConfigurationSection("inputs")), out = amounts(s.getConfigurationSection("outputs"));
+                    if (in.isEmpty() || out.isEmpty()) throw new IllegalArgumentException("inputs and outputs are required");
+                    if (s.getDouble("speed", 0) <= 0) throw new IllegalArgumentException("speed must be > 0");
+                    b.systems.add(new NetworkSystem(id, s.getString("name", id), s.getStringList("description"), s.getString("icon", "FURNACE"),
+                            in, out, s.getDouble("speed"), Requirement.parse(s.getString("unlock", "")), so++));
+                } catch (Exception e) { errors.add("network.yml/systems/" + id + ": " + e.getMessage()); }
+            }
+            parseTree(net.getConfigurationSection("upgrades"), "network", Currency.ALLOY, b, errors, "network.yml/upgrades");
         }
 
         ConfigurationSection as = auto.getConfigurationSection("automation");
@@ -293,6 +340,16 @@ public final class GameContent {
                 Requirement.parse(s.getString("unlock", "")));
     }
 
+    private static Map<Currency, BigDecimal> amounts(ConfigurationSection sec) {
+        Map<Currency, BigDecimal> m = new LinkedHashMap<>();
+        if (sec != null) for (String k : sec.getKeys(false)) {
+            BigDecimal v = BigMath.parse(sec.getString(k));
+            if (v.signum() <= 0) throw new IllegalArgumentException(k + " amount must be > 0");
+            m.put(Currency.parse(k), v);
+        }
+        return java.util.Collections.unmodifiableMap(m);
+    }
+
     private static void parseTree(ConfigurationSection sec, String tree, Currency defCurrency, Builder b,
                                   List<String> errors, String where) {
         if (sec == null) return;
@@ -334,6 +391,9 @@ public final class GameContent {
         double dimensionExponent;
         final Map<String, SpecPath> specPaths = new LinkedHashMap<>();
         SpecSettings specSettings = SpecSettings.NONE;
+        NetworkSettings network = NetworkSettings.NONE;
+        final List<Extractor> extractors = new ArrayList<>();
+        final List<NetworkSystem> systems = new ArrayList<>();
     }
 
     public static final class ContentException extends RuntimeException {
