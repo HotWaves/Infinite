@@ -209,6 +209,15 @@ public final class GameContent {
         parseTree(prestige.getConfigurationSection("quantum-upgrades"), "quantum", Currency.QUANTUM_SHARDS, b, errors, "prestige.yml/quantum-upgrades");
         parseTree(prestige.getConfigurationSection("reality-upgrades"), "reality", Currency.COSMIC_ESSENCE, b, errors, "prestige.yml/reality-upgrades");
 
+        // generic layer shops: shops.<tree-id>: {currency, nodes: {...}} — any future layer can add one here
+        ConfigurationSection shops = prestige.getConfigurationSection("shops");
+        if (shops != null) for (String tree : shops.getKeys(false)) {
+            ConfigurationSection sh = shops.getConfigurationSection(tree);
+            try {
+                parseTree(sh.getConfigurationSection("nodes"), tree, Currency.parse(sh.getString("currency", "ENERGY_CORES")), b, errors, "prestige.yml/shops/" + tree);
+            } catch (Exception e) { errors.add("prestige.yml/shops/" + tree + ": " + e.getMessage()); }
+        }
+
         ConfigurationSection ls = prestige.getConfigurationSection("layers");
         if (ls == null) errors.add("prestige.yml: missing 'layers'");
         else {
@@ -221,9 +230,18 @@ public final class GameContent {
                             req(s, "metric"), req(s, "claimed-counter"), s.getStringList("gain-counters"),
                             s.getDouble("coefficient", 1), big(s, "divisor"), s.getDouble("exponent", 0.5),
                             BigMath.parse(s.getString("minimum-reward", "1")), Requirement.parse(s.getString("unlock", "")),
-                            s.getStringList("resets"), s.getStringList("keeps")));
+                            s.getStringList("resets"), s.getStringList("keeps"), s.getStringList("description"),
+                            s.getStringList("requires-layers"), s.getString("shop", ""), s.getString("shop-name", ""),
+                            s.getStringList("unlocks")));
                 } catch (Exception e) { errors.add("prestige.yml/layers/" + id + ": " + e.getMessage()); }
             }
+        }
+
+        for (LayerDef l : b.layers) {
+            for (String pre : l.requiresLayers())
+                if (b.layers.stream().noneMatch(o -> o.id().equals(pre))) errors.add("prestige.yml/layers/" + l.id() + ": unknown requires-layers '" + pre + "'");
+            if (l.hasShop() && b.upgrades.values().stream().noneMatch(u -> u.tree().equals(l.shop())))
+                errors.add("prestige.yml/layers/" + l.id() + ": shop '" + l.shop() + "' has no nodes");
         }
 
         ConfigurationSection rb = research.getConfigurationSection("branches");

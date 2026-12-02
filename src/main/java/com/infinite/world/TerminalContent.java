@@ -343,20 +343,22 @@ public final class TerminalContent {
     private boolean rpUnlocked(PlayerSession s) { return e().meets(s, e().content().researchPoints.unlock()); }
 
     public List<Tab> ascensionTabs() {
-        return List.of(
-                new Tab("Reset Layers", null, this::layerRows),
-                new Tab("Specialize", e()::specUnlocked, this::specRows, s -> e().specFocus(s) != null),
-                specPathTab("industrial"), specPathTab("efficiency"), specPathTab("automation"),
-                new Tab("Energy Shop", s -> s.data.counterLong("prestige_count") > 0 || s.data.balance(Currency.ENERGY_CORES).signum() > 0,
-                        (p, s) -> withHeader(Fmt.amount(Currency.ENERGY_CORES, s.data.balance(Currency.ENERGY_CORES)) + DIM + " · unspent cores boost income",
-                                treeRows(s, "prestige_shop", null, null)), s -> treeMaxed(s, "prestige_shop", null)),
-                new Tab("Quantum", s -> s.data.counterLong("ascension_count") > 0 || s.data.balance(Currency.QUANTUM_SHARDS).signum() > 0,
-                        (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_SHARDS, s.data.balance(Currency.QUANTUM_SHARDS)), treeRows(s, "quantum", null, null)), s -> treeMaxed(s, "quantum", null)),
-                new Tab("Dimensions", e().network::dimensionsUnlocked, (p, s) -> systemRows(p, s, true)),
-                new Tab("Dim. Research", e().network::dimensionsUnlocked, (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ENERGY, s.data.balance(Currency.COSMIC_ENERGY))
-                        + "  " + Fmt.amount(Currency.EXOTIC_MATTER, s.data.balance(Currency.EXOTIC_MATTER)), treeRows(s, "dimension", null, null)), s -> treeMaxed(s, "dimension", null)),
-                new Tab("Reality", s -> s.data.counterLong("singularity_count") > 0,
-                        (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ESSENCE, s.data.balance(Currency.COSMIC_ESSENCE)), treeRows(s, "reality", null, null)), s -> treeMaxed(s, "reality", null)));
+        List<Tab> tabs = new ArrayList<>();
+        tabs.add(new Tab("Reset Layers", null, this::layerRows));
+        tabs.add(new Tab("Specialize", e()::specUnlocked, this::specRows, s -> e().specFocus(s) != null));
+        for (String path : e().content().specPaths.keySet()) tabs.add(specPathTab(path));
+        // one shop tab per layer that defines a shop (future layers appear automatically)
+        for (LayerDef l : e().content().layers) {
+            if (!l.hasShop()) continue;
+            String name = l.shopName().isEmpty() ? l.name() + " Shop" : l.shopName();
+            boolean cores = l.currency() == Currency.ENERGY_CORES;
+            tabs.add(new Tab(name, s -> e().layerReached(s, l), (p, s) -> withHeader(Fmt.amount(l.currency(), s.data.balance(l.currency()))
+                    + (cores ? DIM + " · unspent cores boost income" : ""), treeRows(s, l.shop(), null, null)), s -> treeMaxed(s, l.shop(), null)));
+        }
+        tabs.add(new Tab("Dimensions", e().network::dimensionsUnlocked, (p, s) -> systemRows(p, s, true)));
+        tabs.add(new Tab("Dim. Research", e().network::dimensionsUnlocked, (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ENERGY, s.data.balance(Currency.COSMIC_ENERGY))
+                + "  " + Fmt.amount(Currency.EXOTIC_MATTER, s.data.balance(Currency.EXOTIC_MATTER)), treeRows(s, "dimension", null, null)), s -> treeMaxed(s, "dimension", null)));
+        return tabs;
     }
 
     // ---------------------------------------------------------------- specializations
@@ -449,7 +451,8 @@ public final class TerminalContent {
             boolean ready = unlocked && pending.signum() > 0 && pending.compareTo(l.minimumReward()) >= 0;
             boolean isArmed = l.id().equals(armed.get(viewer.getUniqueId())) && armedUntil.getOrDefault(viewer.getUniqueId(), 0L) > e().now();
             String text;
-            if (!unlocked) text = DIM + "🔒 " + Text.strip(l.name()) + " " + DIM + String.join(", ", l.unlock().describe());
+            if (!unlocked) text = DIM + "🔒 " + Text.strip(l.name()) + " " + DIM + (e().prerequisiteLayersMet(s, l)
+                    ? String.join(", ", l.unlock().describe()) : "after " + String.join(", ", l.requiresLayers()));
             else if (isArmed) text = BAD + "<bold>CLICK AGAIN: " + l.name().toUpperCase(Locale.ROOT) + " +" + NumberFormatter.format(pending) + "</bold>";
             else text = (ready ? GOOD + "▶ " : BAD + "✖ ") + l.color() + l.name() + " " + l.currency().color + "+" + NumberFormatter.format(pending)
                     + " " + l.currency().symbol + DIM + " ×" + s.data.counterLong(l.id() + "_count");
@@ -461,22 +464,57 @@ public final class TerminalContent {
     private List<String> layerLore(PlayerSession s, LayerDef l) {
         List<String> out = new ArrayList<>();
         out.add(l.color() + "<bold>" + l.name() + "</bold>");
-        out.add(LABEL + "Earn " + l.currency().color + l.currency().display + LABEL + " by resetting.");
+        for (String d : l.description()) out.add(LABEL + "<italic>" + d);
         out.add(LINE);
         if (!e().layerUnlocked(s, l)) {
+            for (String pre : l.requiresLayers()) {
+                LayerDef pl = e().content().layer(pre);
+                boolean ok = s.data.counter(pre + "_count").signum() > 0;
+                out.add((ok ? GOOD + "✔ " : BAD + "✖ ") + LABEL + (pl == null ? pre : Text.strip(pl.name())) + " once");
+            }
             for (String req : l.unlock().describe()) out.add(BAD + "✖ " + LABEL + req);
+            if (!l.unlocksText().isEmpty()) out.add(LABEL + "Unlocks " + "<#FFD98A>" + String.join(LABEL + ", <#FFD98A>", l.unlocksText()));
             return out;
         }
-        out.add(LABEL + "Reward " + l.currency().color + "+" + NumberFormatter.format(e().pendingReward(s, l)) + " " + l.currency().symbol);
-        out.add(LABEL + "Next +1 at <white>" + NumberFormatter.format(e().nextRewardAt(s, l)));
-        out.add(LABEL + "Done <white>" + s.data.counterLong(l.id() + "_count") + LABEL + " times");
-        List<String> resets = new ArrayList<>();
-        for (String r : l.resets()) resets.add(r.replace("tree:", "").replace("currency:", "").replace("counter:", "").replace('_', ' ').toLowerCase(Locale.ROOT));
-        out.add(BAD + "Resets " + LABEL + String.join(", ", resets));
+        out.add(LABEL + "Reward " + l.currency().color + "+" + NumberFormatter.format(e().pendingReward(s, l)) + " " + l.currency().symbol + " " + l.currency().display);
+        out.add(LABEL + "Next +1 at <white>" + NumberFormatter.format(e().nextRewardAt(s, l)) + DIM + " · done " + s.data.counterLong(l.countKey()) + "x");
+        out.add(BAD + "Resets " + LABEL + String.join(", ", friendlyResets(l)));
         if (!l.keeps().isEmpty()) out.add(GOOD + "Keeps " + LABEL + String.join(", ", l.keeps()));
+        if (!l.unlocksText().isEmpty()) out.add("<#FFD98A>Unlocks " + LABEL + String.join(", ", l.unlocksText()));
         out.add(LINE);
         out.add(GOOD + "▶ Right-click twice to reset");
         return out;
+    }
+
+    /** Human-readable reset list (internal counters hidden, duplicates merged). */
+    private List<String> friendlyResets(LayerDef l) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String raw : l.resets()) {
+            String r = raw.trim().toLowerCase(Locale.ROOT);
+            if (r.startsWith("counter:") || r.equals("run") || r.equals("overclock") || r.equals("uncollected")) continue;
+            if (r.equals("cash")) out.add("cash");
+            else if (r.equals("generators")) out.add("generators");
+            else if (r.equals("cosmic")) out.add("cosmic generators");
+            else if (r.startsWith("currency:")) {
+                Currency c = Currency.parse(raw.trim().substring(9));
+                boolean network = c == Currency.ORE || c == Currency.CRYSTAL || c == Currency.ALLOY || c == Currency.COMPONENTS || c == Currency.ENERGY_CELLS;
+                out.add(network ? "network resources" : c.display);
+            } else if (r.startsWith("tree:")) out.add(treeName(r.substring(5)));
+        }
+        return List.copyOf(out);
+    }
+
+    private String treeName(String tree) {
+        for (LayerDef l : e().content().layers) if (tree.equals(l.shop())) return l.shopName().isEmpty() ? l.name() + " Shop" : l.shopName();
+        return switch (tree) {
+            case "upgrades" -> "cash upgrades";
+            case "research" -> "Research";
+            case "specialization" -> "Specializations";
+            case "network" -> "Net Upgrades";
+            case "lab" -> "Lab Research";
+            case "dimension" -> "Dimensional Research";
+            default -> tree;
+        };
     }
 
     private void layerClick(Player p, PlayerSession s, LayerDef l, boolean left) {

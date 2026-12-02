@@ -118,3 +118,41 @@ Everything is played in the shared void hub, built from block-display machines:
 - **Collector**, **Prestige Altar** (click twice to confirm) and **Overclock Reactor** stations.
 - **Wall terminals**: Upgrades, Research Lab, Ascension Core, Control Room (automation, achievements, stats, cosmos, settings). Click rows; footer buttons switch pages/tabs.
 - Personal empire board on the back wall, cycling leaderboard near spawn.
+
+## Adding a progression layer (Transcendence, Eternity, ...)
+Layers are data. To add one, append it to `prestige.yml` — no Java changes are needed except, if the layer
+needs a brand-new currency, one line in `model/Currency.java`.
+
+```yaml
+layers:
+  transcendence:
+    name: 'Transcendence'
+    color: '<#FFFFFF>'
+    icon: END_PORTAL_FRAME
+    description: ['Beyond the cosmos.']
+    requires-layers: [singularity]        # must have performed these at least once
+    unlock: 'essence_total >= 1e6'        # plus any requirement expression
+    currency: EXOTIC_MATTER               # what the reset pays
+    metric: essence_total                 # reward = coefficient * (metric / divisor) ^ exponent - claimed
+    claimed-counter: transcend_claimed
+    gain-counters: [transcend_total]
+    coefficient: 1
+    divisor: 1e6
+    exponent: 0.5
+    minimum-reward: 1
+    resets: [cash, generators, 'tree:reality', 'currency:COSMIC_ESSENCE']
+    keeps: ['Exotic Matter', 'Dimensional Production']
+    shop: transcendent                    # optional: a shop tab on the Ascension Core
+    shop-name: 'Transcendent'
+    unlocks: ['A new system']             # shown on the reset screen
+shops:
+  transcendent:
+    currency: EXOTIC_MATTER
+    nodes:
+      transcendent_power: {name: 'Transcendent Power', cost: 1, max-level: 3, effects: ['production.global MULT 10']}
+```
+The new layer automatically gets: a reset row with confirmation and a full "resets / keeps / unlocks" screen,
+its shop tab, sidebar/progress handling, `<id>_count` for requirements (`transcendence_count >= 1`) and
+validation errors for unknown prerequisites or empty shops. `LayerExtensibilityTest` proves this end to end.
+New gameplay systems follow the same pattern: `specializations.yml`, `network.yml`, `laboratory.yml` and
+`dimensions.yml` are all data-driven (systems, resources, rules, upgrade trees).

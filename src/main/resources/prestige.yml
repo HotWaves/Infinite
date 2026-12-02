@@ -9,6 +9,10 @@
 # ============================================================
 layers:
   prestige:
+    description: ['Trade your run for Energy Cores.', 'Cores boost production and buy permanent upgrades.']
+    shop: prestige_shop
+    shop-name: 'Energy Shop'
+    unlocks: ['Generator Specializations', 'Research Lab', 'Production Network (2nd Prestige)']
     name: 'Prestige'
     color: '<#4FD8FF>'
     icon: BEACON
@@ -24,6 +28,11 @@ layers:
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
     keeps: ['Energy Cores, Specializations and the Energy Shop', 'Production Network resources and upgrades', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
   ascension:
+    description: ['Fold all your Energy Cores into Quantum Shards.', 'A new chapter: experiments with strange rules.']
+    requires-layers: [prestige]
+    shop: quantum
+    shop-name: 'Quantum'
+    unlocks: ['Quantum Laboratory and Experiments', 'Quantum upgrades', 'Lab Research and Discoveries']
     name: 'Ascension'
     color: '<#FF6BE6>'
     icon: AMETHYST_CLUSTER
@@ -39,6 +48,11 @@ layers:
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network']
     keeps: ['Quantum Shards and Quantum upgrades', 'Your Specialization focus (upgrades reset)', 'Quantum Laboratory: Particles, discoveries and Lab Research', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
+    description: ['Collapse everything into Cosmic Essence.', 'Production goes dimensional.']
+    requires-layers: [ascension]
+    shop: reality
+    shop-name: 'Reality'
+    unlocks: ['Cosmic generators and Dark Matter', 'Dimensional Production', 'Reality upgrades and Dimensional Research']
     name: 'Singularity'
     color: '<#FFD45C>'
     icon: DRAGON_EGG

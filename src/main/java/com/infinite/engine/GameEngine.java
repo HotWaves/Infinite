@@ -616,7 +616,26 @@ public final class GameEngine {
     }
 
     public boolean layerUnlocked(PlayerSession s, LayerDef l) {
-        return s.data.counter(l.id() + "_count").signum() > 0 || meets(s, l.unlock());
+        if (s.data.counter(l.countKey()).signum() > 0) return true;
+        return prerequisiteLayersMet(s, l) && meets(s, l.unlock());
+    }
+
+    /** Every layer in requires-layers performed at least once. */
+    public boolean prerequisiteLayersMet(PlayerSession s, LayerDef l) {
+        for (String pre : l.requiresLayers()) if (s.data.counter(pre + "_count").signum() <= 0) return false;
+        return true;
+    }
+
+    /** True once the player has performed this layer or holds its currency (shows its systems/shop). */
+    public boolean layerReached(PlayerSession s, LayerDef l) {
+        return s.data.counter(l.countKey()).signum() > 0 || s.data.balance(l.currency()).signum() > 0;
+    }
+
+    /** Highest layer performed at least once (by order), or null. */
+    public LayerDef highestLayer(PlayerSession s) {
+        LayerDef best = null;
+        for (LayerDef l : content.layers) if (s.data.counter(l.countKey()).signum() > 0) best = l;
+        return best;
     }
 
     /** Metric value needed for the next whole unit of reward. */

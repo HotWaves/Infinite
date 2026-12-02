@@ -25,5 +25,23 @@ public record LayerDef(
         BigDecimal minimumReward,
         Requirement unlock,
         List<String> resets,
-        List<String> keeps
-) {}
+        List<String> keeps,
+        List<String> description,
+        List<String> requiresLayers,
+        String shop,
+        String shopName,
+        List<String> unlocksText
+) {
+    /** Minimal layer (tests / programmatic use): no description, prerequisites, shop or unlock text. */
+    public LayerDef(String id, String name, String color, String icon, int order, Currency currency, String metricCounter,
+                    String claimedCounter, List<String> gainCounters, double coefficient, BigDecimal divisor, double exponent,
+                    BigDecimal minimumReward, Requirement unlock, List<String> resets, List<String> keeps) {
+        this(id, name, color, icon, order, currency, metricCounter, claimedCounter, gainCounters, coefficient, divisor, exponent,
+                minimumReward, unlock, resets, keeps, List.of(), List.of(), "", "", List.of());
+    }
+
+    /** Counter holding how many times this layer was performed. */
+    public String countKey() { return id + "_count"; }
+
+    public boolean hasShop() { return shop != null && !shop.isEmpty(); }
+}

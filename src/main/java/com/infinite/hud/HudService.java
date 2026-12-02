@@ -141,14 +141,20 @@ public final class HudService {
         }
     }
 
+    /** A layer currency line is shown once that layer was reached (performed or currency held). */
+    private boolean currencyReached(PlayerSession s, Currency c) {
+        for (var l : plugin.engine().content().layers) if (l.currency() == c) return plugin.engine().layerReached(s, l);
+        return s.data.balance(c).signum() > 0;
+    }
+
     /** False for a line about something the player hasn't unlocked yet. */
     private boolean reached(PlayerSession s, String raw) {
         PlayerData d = s.data;
-        if (raw.contains("<cores>")) return d.counterLong("prestige_count") > 0 || d.balance(Currency.ENERGY_CORES).signum() > 0;
-        if (raw.contains("<shards>")) return d.counterLong("ascension_count") > 0 || d.balance(Currency.QUANTUM_SHARDS).signum() > 0;
-        if (raw.contains("<essence>")) return d.counterLong("singularity_count") > 0 || d.balance(Currency.COSMIC_ESSENCE).signum() > 0;
+        if (raw.contains("<cores>")) return currencyReached(s, Currency.ENERGY_CORES);
+        if (raw.contains("<shards>")) return currencyReached(s, Currency.QUANTUM_SHARDS);
+        if (raw.contains("<essence>")) return currencyReached(s, Currency.COSMIC_ESSENCE);
         if (raw.contains("<rp>")) return d.balance(Currency.RESEARCH_POINTS).signum() > 0;
-        if (raw.contains("<layer>")) return d.counterLong("prestige_count") > 0;
+        if (raw.contains("<layer>")) return plugin.engine().highestLayer(s) != null;
         return true;
     }
 
