@@ -657,6 +657,72 @@ public final class HubService {
         }, 215L);
     }
 
+    /**
+     * Reset cinematic (~3 s, only the resetting player sees it): the screen darkens, energy spirals inward
+     * while every machine is dismantled in a puff, then a flash, a shockwave in the layer's colour, a big
+     * title with the reward and a fountain of sparks.
+     */
+    public void resetAnimation(Player p, LayerDef l, String reward) {
+        if (!enabled() || !p.getWorld().equals(world)) return;
+        Material glass = switch (l.id()) {
+            case "ascension" -> Material.MAGENTA_STAINED_GLASS;
+            case "singularity" -> Material.YELLOW_STAINED_GLASS;
+            default -> Material.LIGHT_BLUE_STAINED_GLASS;
+        };
+        org.bukkit.Color col = org.bukkit.Color.fromRGB(Integer.parseInt(l.color().replaceAll("[^0-9A-Fa-f]", "").substring(0, 6), 16));
+        Particle.DustOptions dust = new Particle.DustOptions(col, 1.4f);
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS, 50, 0, false, false, false));
+        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_BEACON_DEACTIVATE, 1f, 0.6f);
+        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 0.35f, 1.4f);
+        // implosion: rings of particles closing in on the player
+        for (int k = 0; k < 15; k++) {
+            final double r = 4.0 - k * 0.24;
+            final double yOff = 0.2 + k * 0.08;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline()) return;
+                Location c = p.getLocation();
+                for (int a = 0; a < 24; a++) {
+                    double ang = Math.toRadians(a * 15 + r * 40);
+                    Location at = c.clone().add(Math.cos(ang) * r, yOff + Math.sin(ang * 3) * 0.2, Math.sin(ang) * r);
+                    p.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, dust);
+                    if (a % 4 == 0) p.spawnParticle(Particle.REVERSE_PORTAL, at, 1, 0, 0, 0, 0);
+                }
+            }, k * 2L);
+        }
+        // machines are dismantled one after another
+        for (int i = 0; i < machines.size(); i++) {
+            Location pad = pad(i);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline()) return;
+                p.spawnParticle(Particle.CLOUD, pad.clone().add(0, 1.2, 0), 25, 0.8, 0.8, 0.8, 0.02);
+                p.spawnParticle(Particle.DUST, pad.clone().add(0, 1.5, 0), 20, 0.7, 1, 0.7, 0, dust);
+                p.playSound(pad, org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.5f, 0.8f);
+            }, 4L + i * 2L);
+        }
+        // flash + shockwave + title
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            Location c = p.getLocation();
+            try { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1, 0, 0, 0, 0, org.bukkit.Color.WHITE); }
+            catch (IllegalArgumentException ignored) { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1); }
+            p.spawnParticle(Particle.FIREWORK, c.clone().add(0, 1, 0), 120, 0.3, 0.3, 0.3, 0.35);
+            p.spawnParticle(Particle.END_ROD, c.clone().add(0, 1, 0), 60, 0.2, 0.2, 0.2, 0.25);
+            MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), glass, 0.5f, 16f, 16);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), Material.WHITE_STAINED_GLASS, 0.5f, 11f, 14), 4);
+            p.showTitle(net.kyori.adventure.title.Title.title(
+                    Text.mm(l.color() + "<bold>" + l.name().toUpperCase(java.util.Locale.ROOT)),
+                    Text.mm("<white>+" + reward + " " + l.currency().color + l.currency().display),
+                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(150), java.time.Duration.ofMillis(2600), java.time.Duration.ofMillis(900))));
+            p.playSound(c, org.bukkit.Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.4f);
+            p.playSound(c, org.bukkit.Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.2f);
+            p.playSound(c, org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1f);
+        }, 32L);
+        // fountain of sparks while the title is up
+        for (int k = 0; k < 10; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) p.spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1.5, 0), 12, 0.3, 0.6, 0.3, 0.5);
+        }, 36L + k * 3L);
+    }
+
     /** Rounds to 2 significant digits so checkpoints read as $1.2K, $45M, not $1,237.6. */
     private static double niceRound(double v) {
         double mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);

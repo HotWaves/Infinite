@@ -152,7 +152,8 @@ public final class ActionService {
         if (automatic) send(p, "auto-reset", "color", l.color(), "layer", l.name(), "reward", reward, "currency", l.currency().display);
         else {
             send(p, "reset-done", "color", l.color(), "layer", l.name(), "reward", reward, "currency", l.currency().display);
-            sound(p, "minecraft:ui.toast.challenge_complete");
+            if (plugin.hub().enabled()) plugin.hub().resetAnimation(p, l, reward);
+            else sound(p, "minecraft:ui.toast.challenge_complete");
             if (!l.id().equals(engine().content().layers.getFirst().id())) {
                 Bukkit.broadcast(engine().content().messages.get("reset-broadcast", "player", p.getName(), "color", l.color(),
                         "layer", l.name(), "reward", reward, "currency", l.currency().display));

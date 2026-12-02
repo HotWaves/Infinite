@@ -60,7 +60,7 @@ final class MachineFx {
 
     // ---------------------------------------------------------------- building blocks
 
-    private static void shockwave(Plugin plugin, Player p, Location at, Material m, float from, float to, int ticks) {
+    static void shockwave(Plugin plugin, Player p, Location at, Material m, float from, float to, int ticks) {
         BlockDisplay d = temp(plugin, p, at, m, new Vector3f(from, 0.05f, from), 0);
         Bukkit.getScheduler().runTaskLater(plugin, () -> morph(d, new Vector3f(to, 0.0f, to), 0, ticks), 1);
         Bukkit.getScheduler().runTaskLater(plugin, d::remove, ticks + 2);
