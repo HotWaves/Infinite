@@ -46,7 +46,7 @@ public final class TerminalContent {
         List<Row> rows = new ArrayList<>();
         // during the tutorial the cash board only shows the upgrade the current step asks for
         String focus = tree.equals("upgrades") && plugin.hub().tutorial() != null ? plugin.hub().tutorial().focusUpgrade(s) : null;
-        int hidden = 0;
+        int hidden = 0, maxedHidden = 0;
         for (UpgradeDef u : e().content().tree(tree)) {
             if (branch != null && !branch.equals(u.branch())) continue;
             if (category != null && !category.equalsIgnoreCase(u.category())) continue;
@@ -54,10 +54,12 @@ public final class TerminalContent {
             GameEngine.Status st = e().upgradeStatus(s, u);
             if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE) { hidden++; continue; }
             if (e().autoCollectActive(s) && st != GameEngine.Status.MAXED && collectorOnly(u)) continue;   // useless with auto-collect
+            if (st == GameEngine.Status.MAXED && s.data.settingBool("hide.maxed", false)) { maxedHidden++; continue; }
             rows.add(upgradeRow(s, u));
         }
-        if (rows.isEmpty()) rows.add(Row.info(LABEL + (focus != null ? "Follow the tutorial to unlock this board." : "Nothing here yet.")));
+        if (rows.isEmpty()) rows.add(Row.info(LABEL + (focus != null ? "Follow the tutorial to unlock this board." : maxedHidden > 0 ? GOOD + "✔ Everything here is maxed" : "Nothing here yet.")));
         if (hidden > 0 && focus == null) rows.add(Row.info(DIM + "+" + hidden + " more unlock as you progress"));
+        if (maxedHidden > 0) rows.add(Row.info(DIM + maxedHidden + " maxed hidden " + LABEL + "(Control Room → Settings)"));
         return rows;
     }
 
@@ -325,7 +327,9 @@ public final class TerminalContent {
                 new Tab("Settings", null, (p, s) -> List.of(
                         new Row((s.data.settingBool("hud", true) ? GOOD + "● " : BAD + "○ ") + LABEL + "Sidebar HUD", (pl, left, sneak) -> { if (!left) plugin.hud().toggle(pl); }),
                         new Row((s.data.settingBool("chat.purchases", true) ? GOOD + "● " : BAD + "○ ") + LABEL + "Purchase messages in chat",
-                                (pl, left, sneak) -> { if (!left) s.data.setting("chat.purchases", Boolean.toString(!s.data.settingBool("chat.purchases", true))); }))));
+                                (pl, left, sneak) -> { if (!left) s.data.setting("chat.purchases", Boolean.toString(!s.data.settingBool("chat.purchases", true))); }),
+                        new Row((s.data.settingBool("hide.maxed", false) ? GOOD + "● " : BAD + "○ ") + LABEL + "Hide maxed upgrades",
+                                (pl, left, sneak) -> { if (!left) s.data.setting("hide.maxed", Boolean.toString(!s.data.settingBool("hide.maxed", false))); }))));
     }
 
     private List<Row> automationRows(Player viewer, PlayerSession s) {
