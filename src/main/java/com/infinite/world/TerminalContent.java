@@ -205,6 +205,8 @@ public final class TerminalContent {
         boolean any = false;
         for (UpgradeDef u : e().content().tree("upgrades")) {
             if (!category.equalsIgnoreCase(u.category())) continue;
+            // same rule as treeRows: collector-only upgrades are hidden (and don't matter) once auto-collect is on
+            if (e().autoCollectActive(s) && !u.isMaxed(s.data.level(u.id())) && collectorOnly(u)) continue;
             any = true;
             if (u.maxLevel() <= 0 || s.data.level(u.id()) < u.maxLevel()) return false;
         }
