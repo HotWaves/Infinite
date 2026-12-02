@@ -219,6 +219,7 @@ public final class Infinite extends JavaPlugin {
         tasks.add(getServer().getScheduler().runTaskTimer(this, this::gameTick, interval, interval));
         int lbSeconds = Math.max(10, getConfig().getInt("leaderboards.refresh-seconds", 60));
         tasks.add(getServer().getScheduler().runTaskTimer(this, () -> hub.tickLeaderboard(lbSeconds), 20L, 20L));
+        tasks.add(getServer().getScheduler().runTaskTimer(this, hub::tickTutorial, 40L, 5L));
         // client-side machines can be lost on chunk resend; resend everyone's every 15s
         tasks.add(getServer().getScheduler().runTaskTimer(this, () -> {
             hub.animate();

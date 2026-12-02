@@ -27,7 +27,7 @@ import java.util.UUID;
 
 /** Builds the tabs and rows shown on the hub's holographic terminals. */
 public final class TerminalContent {
-    private static final String DIM = "<#5A6072>", LABEL = "<#8C93A8>", GOOD = "<#5CFF9D>", BAD = "<#FF5C5C>";
+    private static final String DIM = "<#5A6072>", LABEL = "<#A3AEC7>", GOOD = "<#7FE8B6>", BAD = "<#FF8E8E>", GOLD = "<#FFD98A>";
     private final Infinite plugin;
     private final Map<UUID, String> armed = new HashMap<>();
     private final Map<UUID, Long> armedUntil = new HashMap<>();
@@ -54,23 +54,31 @@ public final class TerminalContent {
     private Row upgradeRow(PlayerSession s, UpgradeDef u) {
         int lvl = s.data.level(u.id());
         GameEngine.Status st = e().upgradeStatus(s, u);
+        boolean locked = st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE;
         String icon = switch (st) {
             case MAXED -> GOOD + "✔";
-            case OK -> GOOD + "▶";
-            case NOT_ENOUGH -> BAD + "✖";
+            case OK -> GOOD + "◆";
+            case NOT_ENOUGH -> "<#6B7488>◇";
             default -> DIM + "🔒";
         };
-        String lv = DIM + " " + lvl + "/" + (u.maxLevel() > 0 ? u.maxLevel() : "∞");
+        String name = locked ? DIM + Text.strip(u.name()) : st == GameEngine.Status.NOT_ENOUGH ? "<#C9D2E3>" + Text.strip(u.name()) : u.name();
         String cost = switch (st) {
-            case MAXED -> GOOD + " MAX";
-            case LOCKED, PREREQUISITE -> DIM + " locked";
-            default -> (st == GameEngine.Status.OK ? GOOD : BAD) + " " + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
+            case MAXED -> GOOD + "MAXED";
+            case LOCKED, PREREQUISITE -> DIM + "locked";
+            default -> (st == GameEngine.Status.OK ? GOLD : BAD) + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
         };
-        String name = st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE ? DIM + Text.strip(u.name()) : u.name();
-        return new Row(icon + " " + name + lv + cost, (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u));
+        return new Row(icon + " " + name + "  " + pips(lvl, u.maxLevel(), locked) + "  " + cost,
+                (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u));
     }
 
-    static final String LINE = "<#2A2F3C>━━━━━━━━━━━━━━━━";
+    /** Level as pips (●●●○○) for short tracks, "7/15" for long ones. */
+    static String pips(int lvl, int max, boolean locked) {
+        if (max <= 1) return "";
+        if (max > 10) return (locked ? DIM : LABEL) + lvl + DIM + "/" + max;
+        return (locked ? DIM : "<#7FD4FF>") + "●".repeat(Math.min(lvl, max)) + "<#3A4152>" + "●".repeat(Math.max(0, max - lvl));
+    }
+
+    static final String LINE = "<#343B4D>────────────────";
 
     private List<String> upgradeLore(PlayerSession s, UpgradeDef u) {
         int lvl = s.data.level(u.id());
@@ -101,7 +109,7 @@ public final class TerminalContent {
             case LOCKED, PREREQUISITE -> l.add(BAD + "🔒 Locked — meet the requirements");
             default -> {
                 l.add(LABEL + "Cost " + u.currency().color + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u)));
-                l.add(st == GameEngine.Status.OK ? GOOD + "▶ Right-click to buy" : BAD + "✖ You can't afford this yet");
+                l.add(st == GameEngine.Status.OK ? GOOD + "◆ Right-click to buy" : BAD + "◇ You can't afford this yet");
             }
         }
         return l;

@@ -51,6 +51,7 @@ help:
   - '<white>/infinite hub <dark_gray>» <gray>return to the hub'
   - '<white>/infinite overclock|hud'
   - '<white>/infinite collect <dark_gray>» <gray>collect stored earnings'
+  - '<white>/infinite tutorial [skip] <dark_gray>» <gray>restart or skip the tutorial'
 admin-help:
   - '<white>/infinite admin give|set <player> <currency> <amount>'
   - '<white>/infinite admin reset <player> <dark_gray>| <white>debug <player> <dark_gray>| <white>reload'

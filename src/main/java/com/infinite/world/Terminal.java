@@ -84,23 +84,23 @@ public final class Terminal {
     private void build() {
         Location base = at(0, 0, 0.02);
         // backdrop panel + glowing frame
-        shared.add(Holo.block(world, base, Material.BLACK_STAINED_GLASS, 4.0f, 4.3f, 0.04f, 0.6f, true, false));
-        shared.add(Holo.block(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.06f, 0.08f, 4.9f, true, true));
-        shared.add(Holo.block(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.06f, 0.08f, 0.55f, true, true));
-        shared.add(Holo.block(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.03f, 0.08f, 4.2f, true, true));
-        shared.add(Holo.block(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.03f, 0.08f, 0.95f, true, true));
+        shared.addAll(Holo.blocks(world, base, Material.BLACK_STAINED_GLASS, 4.0f, 4.3f, 0.04f, 0.6f, true, false));
+        shared.addAll(Holo.blocks(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.06f, 0.08f, 4.9f, true, true));
+        shared.addAll(Holo.blocks(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.06f, 0.08f, 0.55f, true, true));
+        shared.addAll(Holo.blocks(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.03f, 0.08f, 4.2f, true, true));
+        shared.addAll(Holo.blocks(world, base, Material.CYAN_STAINED_GLASS, 4.2f, 0.03f, 0.08f, 0.95f, true, true));
         // side pylons
         for (int s = -1; s <= 1; s += 2) {
-            shared.add(Holo.block(world, at(s * 2.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.25f, 5.0f, 0.25f, 0f, true, false));
-            shared.add(Holo.block(world, at(s * 2.2, 0, 0.05), Material.SEA_LANTERN, 0.3f, 0.3f, 0.3f, 5.0f, true, true));
+            shared.addAll(Holo.blocks(world, at(s * 2.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.25f, 5.0f, 0.25f, 0f, true, false));
+            shared.addAll(Holo.blocks(world, at(s * 2.2, 0, 0.05), Material.SEA_LANTERN, 0.3f, 0.3f, 0.3f, 5.0f, true, true));
         }
         // inspector panel (lore) to the viewer's right
         Location ins = at(3.75, 0, 0.02);
-        shared.add(Holo.block(world, ins, Material.BLACK_STAINED_GLASS, 2.7f, 3.9f, 0.04f, 0.9f, true, false));
-        shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 4.8f, true, true));
-        shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 0.85f, true, true));
-        shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.2f, 4.9f, 0.2f, 0f, true, false));
-        shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.AMETHYST_BLOCK, 0.26f, 0.26f, 0.26f, 4.9f, true, true));
+        shared.addAll(Holo.blocks(world, ins, Material.BLACK_STAINED_GLASS, 2.7f, 3.9f, 0.04f, 0.9f, true, false));
+        shared.addAll(Holo.blocks(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 4.8f, true, true));
+        shared.addAll(Holo.blocks(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 0.85f, true, true));
+        shared.addAll(Holo.blocks(world, at(5.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.2f, 4.9f, 0.2f, 0f, true, false));
+        shared.addAll(Holo.blocks(world, at(5.2, 0, 0.05), Material.AMETHYST_BLOCK, 0.26f, 0.26f, 0.26f, 4.9f, true, true));
         // shared hitboxes. Interaction boxes are axis-aligned and as deep as they are wide, so use thin
         // 0.2 cells centred ON the panel plane: the front face lands right at the text (no box floating
         // in front of it) and the shallow depth removes the row-above/below parallax.
@@ -179,8 +179,8 @@ public final class Terminal {
             shown.add(r);
             boolean isSel = r != null && sel != null && sel == start + i;
             if (isSel) selRow = r;
-            Holo.fit(t[i + 1], r == null ? "" : isSel ? "<#FFD45C>› </#FFD45C>" + r.text() + "<#FFD45C> ‹" : r.text(), 0.6f, 3.7);
-            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(90, 255, 212, 92) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
+            Holo.fit(t[i + 1], r == null ? "" : isSel ? "<#7FD4FF>▸ </#7FD4FF>" + r.text() + "<#7FD4FF> ◂" : r.text(), 0.6f, 3.7);
+            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(60, 79, 160, 255) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
         lastRows.put(p.getUniqueId(), shown);
@@ -230,6 +230,8 @@ public final class Terminal {
         render(p);
         return true;
     }
+
+    public Location anchor() { return anchor.clone().add(facing.clone().multiply(2.5)); }
 
     public boolean owns(Entity e) { return rowHit.containsKey(e.getUniqueId()) || shared.contains(e); }
 

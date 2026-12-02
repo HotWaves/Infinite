@@ -93,13 +93,12 @@ energy-shop:
     effects: ['offline.hours ADD 2', 'offline.efficiency ADD 0.1']
   production_efficiency:
     name: '<#5CFF9D>Production Efficiency'
-    description: ['All production <white>+50%</white> per level.', '<dark_gray>Nonlinear cost.']
+    description: ['All production <white>+100%</white> per level.']
     icon: GOLDEN_APPLE
     cost: 2
-    cost-growth: 2
-    cost-mode: POLYNOMIAL
-    max-level: 0
-    effects: ['production.global ADD 0.5']
+    cost-growth: 2.5
+    max-level: 10
+    effects: ['production.global ADD 1']
   head_start:
     name: '<#9FE7FF>Logistics Memory'
     description: ['Keep <white>Bulk Logistics</white>-style unlocks:', 'Buy 100 and Buy MAX are always available.']
@@ -244,10 +243,10 @@ reality-upgrades:
     max-level: 10
     effects: ['gain.ascension MULT 2']
   infinite_output:
-    name: '<#FFD45C>Infinite Output'
+    name: '<#FFD98A>Reality Output'
     description: ['All production <white>x10</white> per level.']
     icon: NETHER_STAR
     cost: 1
     cost-growth: 4
-    max-level: 0
+    max-level: 5
     effects: ['production.global MULT 10']

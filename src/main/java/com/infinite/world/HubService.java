@@ -66,12 +66,11 @@ public final class HubService {
     private final List<Terminal> terminals = new ArrayList<>();
     private final Map<UUID, Map<String, TextDisplay>> holograms = new HashMap<>();
     private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
-    private TextDisplay leaderboard;
     private final Map<UUID, net.kyori.adventure.bossbar.BossBar> goalBars = new HashMap<>();
+    private Tutorial tutorial;
     private int leaderboardCategory;
     private int lbCountdown;
     private int lbPeriod = 60;
-    private String lbBody = "";
     private LeaderboardService.Category lbCurrent;
     private List<Material> machineBlocks = List.of();
 
@@ -119,8 +118,10 @@ public final class HubService {
         buildTerminals();
         buildDecor();
         buildLeaderboard();
+        tutorial = new Tutorial(plugin, this::tutorialTarget);
         updateLeaderboard();
         lbCountdown = 5; // first real data arrives shortly after startup
+        animate(lbFill, barTf(1f), 5 * 20);
     }
 
     public void disable() {
@@ -133,9 +134,9 @@ public final class HubService {
         shared.clear();
         spinners.clear();
         counterSpinners.clear();
+        lbRows.clear();
         genHitboxes.clear();
         stationHitboxes.clear();
-        if (leaderboard != null) leaderboard.remove();
         if (world != null) world.removePluginChunkTickets(plugin);
     }
 
@@ -147,6 +148,26 @@ public final class HubService {
         int z = row == 0 ? -4 : -12;
         int y = row == 0 ? FLOOR_Y + 1 : FLOOR_Y + 4;
         return new Location(world, PAD_X[col] + 0.5, y, z + 0.5);
+    }
+
+    private Location tutorialTarget(String t) {
+        String[] a = t.split(":", 2);
+        return switch (a[0]) {
+            case "pad" -> pad(Integer.parseInt(a[1]));
+            case "station" -> station(Station.valueOf(a[1]));
+            default -> {
+                int i = Integer.parseInt(a[1]);
+                yield i < terminals.size() ? terminals.get(i).anchor() : spawn;
+            }
+        };
+    }
+
+    public Tutorial tutorial() { return tutorial; }
+
+    /** Every 5 ticks: tutorial guidance for everyone in the hub. */
+    public void tickTutorial() {
+        if (!enabled() || tutorial == null) return;
+        for (Player p : world.getPlayers()) if (holograms.containsKey(p.getUniqueId())) tutorial.tick(p);
     }
 
     private Location station(Station s) {
@@ -219,10 +240,12 @@ public final class HubService {
     }
 
     private BlockDisplay deco(Location c, Material m, float sx, float sy, float sz, float ox, float y, float oz, float tilt, boolean glow, int spin) {
-        BlockDisplay d = Holo.block(world, c, m, sx, sy, sz, ox, y, oz, tilt, true, glow);
-        shared.add(d);
-        if (spin > 0) spinners.add(d); else if (spin < 0) counterSpinners.add(d);
-        return d;
+        List<BlockDisplay> ds = Holo.blocks(world, c, m, sx, sy, sz, ox, y, oz, tilt, true, glow);
+        for (BlockDisplay d : ds) {
+            shared.add(d);
+            if (spin > 0) spinners.add(d); else if (spin < 0) counterSpinners.add(d);
+        }
+        return ds.getFirst();
     }
 
     private void buildStations() {
@@ -321,6 +344,7 @@ public final class HubService {
         for (int i = 0; i < machines.size(); i++) state.add(null);
         seen.put(p.getUniqueId(), state);
         for (Terminal t : terminals) t.addPlayer(p);
+        if (tutorial != null) tutorial.join(p);
         update(p);
     }
 
@@ -333,6 +357,7 @@ public final class HubService {
     }
 
     public void removePlayer(Player p) {
+        if (tutorial != null) tutorial.clear(p);
         var gb = goalBars.remove(p.getUniqueId());
         if (gb != null) p.hideBossBar(gb);
         Map<String, TextDisplay> map = holograms.remove(p.getUniqueId());
@@ -446,7 +471,15 @@ public final class HubService {
         return sb.toString();
     }
 
-    /** A framed, wall-style board facing into the room, with a pillar on each side. */
+    // ================================================================== leaderboard
+
+    private static final float LB_TEXT = 0.55f;
+    private static final float LB_BAR_W = 2.8f;
+    private final List<TextDisplay> lbRows = new ArrayList<>();
+    private TextDisplay lbHeader, lbFooter;
+    private BlockDisplay lbFill;
+
+    /** A framed board facing into the hub: header, 10 rows that wipe in/out, a timer and a live progress bar. */
     private void buildLeaderboard() {
         Location c = new Location(world, -10.5, FLOOR_Y + 1, 13.5);
         float yaw = -90f; // faces +x, into the hub
@@ -460,88 +493,87 @@ public final class HubService {
         deco(back, Material.BLACK_STAINED_GLASS, 3.3f, 3.1f, 0.04f, 0, 0.45f, 0, 0, false, 0);
         deco(back, Material.YELLOW_STAINED_GLASS, 3.4f, 0.05f, 0.08f, 0, 3.55f, 0, 0, true, 0);
         deco(back, Material.YELLOW_STAINED_GLASS, 3.4f, 0.05f, 0.08f, 0, 0.42f, 0, 0, true, 0);
-        Location t = c.clone().add(0.02, 0.55, 0);
+        deco(back, Material.YELLOW_STAINED_GLASS, 3.0f, 0.02f, 0.06f, 0, 2.97f, 0, 0, true, 0);
+        lbHeader = lbText(c, yaw, 3.02, 0.75f);
+        for (int r = 0; r < 10; r++) lbRows.add(lbText(c, yaw, 2.7 - r * 0.2, LB_TEXT));
+        lbFooter = lbText(c, yaw, 0.72, 0.45f);
+        // progress bar: dark track + fill that grows across the whole period via client interpolation
+        Location bar = c.clone().add(0.0, 0, 0);
+        bar.setYaw(yaw);
+        deco(bar, Material.GRAY_STAINED_GLASS, LB_BAR_W, 0.08f, 0.03f, 0, 0.58f, 0, 0, false, 0);
+        lbFill = Holo.block(world, bar, Material.LIME_STAINED_GLASS, 0.001f, 0.08f, 0.04f, 0, 0.58f, 0.01f, 0, true, true);
+        lbFill.setTeleportDuration(0);
+        shared.add(lbFill);
+    }
+
+    private TextDisplay lbText(Location c, float yaw, double y, float scale) {
+        Location t = c.clone().add(0.02, y, 0);
         t.setYaw(yaw);
-        leaderboard = Holo.text(world, t, true, true, 0.62f);
-        leaderboard.setLineWidth(200);
-        leaderboard.setAlignment(TextDisplay.TextAlignment.CENTER);
-        shared.add(leaderboard);
+        TextDisplay d = Holo.text(world, t, true, true, scale);
+        d.setLineWidth(260);
+        d.setAlignment(TextDisplay.TextAlignment.CENTER);
+        shared.add(d);
+        return d;
     }
 
-    /** Rotates to the next category and plays the flip-in animation. */
-    /** "Next goal" boss bar: the next locked generator (or first reset layer) and progress toward it. */
-    private void updateGoalBar(Player p, PlayerSession s) {
-        GameEngine e = plugin.engine();
-        String name = null;
-        com.infinite.model.Requirement req = null;
-        for (GeneratorDef g : e.content().generators)
-            if (!e.generatorUnlocked(s, g)) { name = Text.strip(g.name()); req = g.unlock(); break; }
-        LayerDef l = e.content().layers.getFirst();
-        if (name == null && !e.layerUnlocked(s, l)) { name = Text.strip(l.name()); req = l.unlock(); }
-        var bar = goalBars.get(p.getUniqueId());
-        if (name == null) {
-            if (bar != null) { p.hideBossBar(bar); goalBars.remove(p.getUniqueId()); }
-            return;
-        }
-        double sum = 0;
-        int n = 0;
-        for (var c : req.conditions()) {
-            n++;
-            BigDecimal actual = e.metric(s, c.key());
-            if (c.test(actual)) { sum += 1; continue; }
-            if (c.value().signum() > 0 && actual.signum() > 0) {
-                // log scale so huge targets (10Qa) still show visible movement
-                double a = Math.log10(actual.doubleValue() + 1), t = Math.log10(c.value().doubleValue() + 1);
-                sum += t <= 0 ? 0 : Math.max(0, Math.min(1, a / t));
-            }
-        }
-        float progress = n == 0 ? 1f : (float) Math.max(0, Math.min(1, sum / n));
-        var title = Text.mm("<#FFD45C><bold>NEXT GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#8C93A8>"
-                + Text.escape(String.join(", ", req.describe())) + " <#5A6072>(" + Math.round(progress * 100) + "%)");
-        if (bar == null) {
-            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_20);
-            goalBars.put(p.getUniqueId(), bar);
-            p.showBossBar(bar);
-        } else {
-            if (!title.equals(bar.name())) bar.name(title);
-            if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
-        }
+    private static org.bukkit.util.Transformation tf(float tx, float sx, float sy) {
+        return new org.bukkit.util.Transformation(new org.joml.Vector3f(tx, 0, 0), new org.joml.Quaternionf(), new org.joml.Vector3f(sx, sy, sy), new org.joml.Quaternionf());
     }
 
+    private static void animate(Display d, org.bukkit.util.Transformation t, int ticks) {
+        if (!d.isValid()) return;
+        d.setInterpolationDelay(0);
+        d.setInterpolationDuration(ticks);
+        d.setTransformation(t);
+    }
+
+    private String lbRowText(int rank, List<LeaderboardService.Entry> top) {
+        String col = rank == 1 ? "<#FFD45C><bold>" : rank == 2 ? "<#D9DDE6><bold>" : rank == 3 ? "<#FF9D5C><bold>" : "<#5A6072>";
+        String medal = rank == 1 ? "🥇 " : rank == 2 ? "🥈 " : rank == 3 ? "🥉 " : "";
+        if (rank > top.size()) return col + "#" + rank + "</bold> <#2A2F3C>— — —";
+        LeaderboardService.Entry en = top.get(rank - 1);
+        return medal + col + "#" + rank + "</bold> <white>" + Text.escape(en.name()) + " <#8C93A8>" + en.display();
+    }
+
+    /** Rotates to the next category; each row wipes out to the right and the new one wipes in from the left. */
     public void updateLeaderboard() {
-        if (leaderboard == null || !leaderboard.isValid()) return;
+        if (lbHeader == null || !lbHeader.isValid()) return;
         var cats = LeaderboardService.Category.values();
         lbCurrent = cats[leaderboardCategory++ % cats.length];
-        StringBuilder sb = new StringBuilder();
         List<LeaderboardService.Entry> top = plugin.leaderboards().top(lbCurrent);
-        for (int rank = 1; rank <= 10; rank++) {
-            String col = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#D9DDE6>" : rank == 3 ? "<#FF9D5C>" : "<#5A6072>";
-            sb.append('\n').append(col).append('#').append(rank).append(' ');
-            if (rank <= top.size()) {
-                LeaderboardService.Entry en = top.get(rank - 1);
-                sb.append("<white>").append(Text.escape(en.name())).append(" <#8C93A8>").append(en.display());
-            } else sb.append("<#2A2F3C>———");
-        }
-        lbBody = sb.toString();
         lbCountdown = lbPeriod;
+        String header = "<#FFD45C><bold>🏆 LEADERBOARD</bold>\n<#8C93A8>" + lbCurrent.display;
+        lbWipe(lbHeader, header, 0.75f, 0);
+        for (int r = 0; r < lbRows.size(); r++) lbWipe(lbRows.get(r), lbRowText(r + 1, top), LB_TEXT, 3 + r * 2);
         renderLeaderboard();
-        // flip-in: collapse instantly, then let the client interpolate back to full size
-        float sc = 0.62f;
-        leaderboard.setInterpolationDuration(0);
-        leaderboard.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.Quaternionf(), new org.joml.Vector3f(sc, 0.01f, sc), new org.joml.Quaternionf()));
+        // progress bar: snap to empty, then grow over the full period (smooth, client-side)
+        lbFill.setInterpolationDuration(0);
+        lbFill.setTransformation(barTf(0f));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> animate(lbFill, barTf(1f), lbPeriod * 20), 2L);
+        world.spawnParticle(Particle.END_ROD, lbHeader.getLocation().add(0.2, 0, 0), 12, 0.05, 0.2, 1.4, 0.01);
+    }
+
+    private org.bukkit.util.Transformation barTf(float f) {
+        float w = Math.max(0.001f, LB_BAR_W * f);
+        return new org.bukkit.util.Transformation(new org.joml.Vector3f(-LB_BAR_W / 2f, 0.58f, -0.0f), new org.joml.Quaternionf(),
+                new org.joml.Vector3f(w, 0.08f, 0.04f), new org.joml.Quaternionf());
+    }
+
+    private void lbWipe(TextDisplay d, String text, float sc, int delay) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> animate(d, tf(1.6f, 0f, sc), 4), delay);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!leaderboard.isValid()) return;
-            leaderboard.setInterpolationDelay(0);
-            leaderboard.setInterpolationDuration(8);
-            leaderboard.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.Quaternionf(), new org.joml.Vector3f(sc, sc, sc), new org.joml.Quaternionf()));
-        }, 2L);
-        world.spawnParticle(Particle.END_ROD, leaderboard.getLocation().add(0, 1.5, 0), 20, 0.1, 1.2, 1.4, 0.01);
+            if (!d.isValid()) return;
+            Holo.set(d, text);
+            d.setInterpolationDuration(0);
+            d.setTransformation(tf(-1.6f, 0f, sc));
+        }, delay + 5L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> animate(d, tf(0f, sc, sc), 5), delay + 7L);
     }
 
     /** Called once per second: counts down and refreshes when the timer runs out. */
     public void tickLeaderboard(int periodSeconds) {
         lbPeriod = Math.max(5, periodSeconds);
-        if (leaderboard == null || lbCurrent == null) return;
+        if (lbHeader == null || lbCurrent == null) return;
         if (--lbCountdown <= 0) { plugin.leaderboards().refresh(); updateLeaderboard(); }
         else renderLeaderboard();
     }
@@ -549,9 +581,7 @@ public final class HubService {
     private void renderLeaderboard() {
         var cats = LeaderboardService.Category.values();
         String next = cats[leaderboardCategory % cats.length].display;
-        double f = 1 - lbCountdown / (double) lbPeriod;
-        Holo.set(leaderboard, "<#FFD45C><bold>🏆 LEADERBOARD</bold>\n<#8C93A8>" + lbCurrent.display + "\n" + lbBody
-                + "\n\n<#5A6072>Next: <#8C93A8>" + next + " <#5A6072>in <white>" + lbCountdown + "s\n" + Holo.bar(f, 20));
+        Holo.set(lbFooter, "<#5A6072>Next: <#8C93A8>" + next + " <#5A6072>in <white>" + lbCountdown + "s");
     }
 
     /** Called every 40 ticks: advances all spinning parts (clients interpolate smoothly). */

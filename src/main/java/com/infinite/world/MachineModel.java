@@ -125,10 +125,11 @@ public final class MachineModel {
     }
 
     private void b(Part p, Material m, float sx, float sy, float sz, float ox, float y, float oz, float tilt, boolean glow, int spin) {
-        BlockDisplay d = Holo.block(w, c, m, sx, sy, sz, ox, y, oz, tilt, false, glow);
-        parts.get(p).add(d);
-        if (spin > 0) spinCw.add(d);
-        else if (spin < 0) spinCcw.add(d);
+        for (BlockDisplay d : Holo.blocks(w, c, m, sx, sy, sz, ox, y, oz, tilt, false, glow)) {
+            parts.get(p).add(d);
+            if (spin > 0) spinCw.add(d);
+            else if (spin < 0) spinCcw.add(d);
+        }
     }
 
     /** Which part groups a player sees: locked, blueprint, or base + up to {@code height} tiers. */
