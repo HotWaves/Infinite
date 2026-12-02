@@ -52,6 +52,7 @@ public final class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        if (plugin.hub().enabled() && !p.getWorld().equals(plugin.hub().world())) p.teleport(plugin.hub().spawn());
         PlayerSession s = plugin.players().attach(p);
         if (s == null) {
             p.kick(Text.mm("<red>INFINITE profile was not loaded. Please reconnect."));
@@ -68,10 +69,7 @@ public final class PlayerListener implements Listener {
         }
         plugin.hud().create(p);
         giveMenuItem(p);
-        if (plugin.hub().enabled()) {
-            p.teleport(plugin.hub().spawn());
-            plugin.hub().addPlayer(p);
-        }
+        if (plugin.hub().enabled()) plugin.hub().addPlayer(p);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

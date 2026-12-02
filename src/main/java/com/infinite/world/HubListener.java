@@ -77,6 +77,22 @@ public final class HubListener implements Listener {
         if (e.getTo().getY() < 40 && inHub(e.getPlayer())) e.getPlayer().teleport(hub().spawn());
     }
 
+    /** Players spawn directly in the hub (no flash of the old world). */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onSpawnLocation(io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent e) {
+        if (hub().enabled()) e.setSpawnLocation(hub().spawn());
+    }
+
+    /** Anyone who ends up in another world (portal, plugin, command) is sent back, except admins in creative. */
+    @EventHandler
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent e) {
+        Player p = e.getPlayer();
+        if (!hub().enabled() || inHub(p) || builder(p)) return;
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (p.isOnline() && !inHub(p) && !builder(p)) p.teleport(hub().spawn());
+        });
+    }
+
     @EventHandler
     public void onRespawn(PlayerRespawnEvent e) {
         if (hub().enabled()) e.setRespawnLocation(hub().spawn());
