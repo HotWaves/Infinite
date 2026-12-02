@@ -35,7 +35,7 @@ layers:
     divisor: 25000
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'prestige_count >= 10 & cores_since_singularity >= 25000'
+    unlock: 'cores_since_singularity >= 25000'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed']
     keeps: ['Quantum Shards and Quantum upgrades', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
