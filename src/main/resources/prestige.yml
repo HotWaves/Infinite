@@ -32,10 +32,10 @@ layers:
     claimed-counter: shards_claimed
     gain-counters: [shards_total]
     coefficient: 1
-    divisor: 1000
+    divisor: 25000
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'prestige_count >= 5 & cores_since_singularity >= 1000'
+    unlock: 'prestige_count >= 10 & cores_since_singularity >= 25000'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed']
     keeps: ['Quantum Shards and Quantum upgrades', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
@@ -47,10 +47,10 @@ layers:
     claimed-counter: essence_claimed
     gain-counters: [essence_total]
     coefficient: 1
-    divisor: 50
+    divisor: 20
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'ascension_count >= 3 & shards_total >= 50'
+    unlock: 'ascension_count >= 3 & shards_total >= 20'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'tree:research', 'currency:RESEARCH_POINTS']
     keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Reality upgrades', 'Achievements and statistics']
 

@@ -137,7 +137,7 @@ class GameEngineTest {
 
     @Test void ascensionResetsCoresAndAwardsShards() {
         var f = new TestContent.Fixture();
-        f.data.counter("prestige_count", new BigDecimal("5"));
+        f.data.counter("prestige_count", new BigDecimal("10"));
         f.data.counter("cores_since_singularity", new BigDecimal("1e6"));
         f.data.setBalance(Currency.ENERGY_CORES, new BigDecimal("12345"));
         f.data.level("core_power", 3);
@@ -148,13 +148,13 @@ class GameEngineTest {
         f.engine.refresh(f.session);
         var r = f.engine.performReset(f.session, "ascension");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("31").compareTo(r.reward())); // sqrt(1e6/1000)=31.6
+        assertEquals(0, new BigDecimal("6").compareTo(r.reward())); // sqrt(1e6/25000)=6.3
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.ENERGY_CORES));
         assertEquals(0, f.data.level("core_power"));
         assertEquals(BigDecimal.ZERO, f.data.counter("cores_claimed"));
         assertEquals(BigDecimal.ZERO, f.data.counter(PlayerData.C_SINCE_ASCENSION));
         assertEquals(0, new BigDecimal("1e15").compareTo(f.data.counter(PlayerData.C_LIFETIME)));
-        assertEquals(0, new BigDecimal("31").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
+        assertEquals(0, new BigDecimal("6").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
         assertEquals(1, f.data.counterLong("ascension_count"));
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "ascension").status());
     }
@@ -186,7 +186,7 @@ class GameEngineTest {
         f.engine.refresh(f.session);
         var r = f.engine.performReset(f.session, "singularity");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("10").compareTo(r.reward()));
+        assertEquals(0, new BigDecimal("15").compareTo(r.reward()));   // sqrt(5000/20) = 15.8
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.QUANTUM_SHARDS));
         assertEquals(0, f.data.level("generator_synergy"));
         f.data.setBalance(Currency.COSMIC_ESSENCE, new BigDecimal("100"));
