@@ -77,6 +77,7 @@ public final class HubService {
     private final Map<Station, List<Display>> stationParts = new java.util.EnumMap<>(Station.class);
     private final Map<UUID, Set<Station>> stationsSeen = new HashMap<>();
     private final Set<String> building = new java.util.HashSet<>();
+    private final BuildBar buildBar;
     private int leaderboardCategory;
     private int lbCountdown;
     private int lbPeriod = 60;
@@ -84,6 +85,7 @@ public final class HubService {
     private List<Material> machineBlocks = List.of();
 
     public HubService(Infinite plugin) {
+        this.buildBar = new BuildBar(plugin);
         this.plugin = plugin;
         this.content = new TerminalContent(plugin);
     }
@@ -430,6 +432,7 @@ public final class HubService {
         content.forget(p.getUniqueId());
         stationsSeen.remove(p.getUniqueId());
         building.removeIf(k -> k.startsWith(p.getUniqueId().toString()));
+        buildBar.clear(p);
     }
 
     public void removePlayer(Player p) {
@@ -723,11 +726,11 @@ public final class HubService {
     /**
      * First purchase of a machine: a ~10 s construction cinematic, seen only by the buyer.
      * <ol>
-     *   <li>The blueprint flickers on and a glowing scan plane starts at the floor.</li>
+     *   <li>The wireframe bursts away; a glowing holographic preview of every part is printed bottom-up.</li>
      *   <li>Each real part (bottom to top) is first shown as a temporary per-player copy that drops in from
      *       above, spinning and growing from nothing, then lands with sparks and a note; the shared part
      *       replaces it on landing. The scan plane rises with the build.</li>
-     *   <li>The action bar shows "Constructing …" with a progress bar.</li>
+     *   <li>A boss bar (shared by all running builds) shows progress, leaving the action bar to the tutorial.</li>
      *   <li>Finale: the scan plane flashes out, the blueprint dissolves, light beam + "ONLINE!".</li>
      * </ol>
      */
@@ -747,6 +750,8 @@ public final class HubService {
         int tier = now.contains(MachineModel.Part.TIER4) ? 4 : now.contains(MachineModel.Part.TIER3) ? 3 : 2;
         construct(p, i, remove, add, List.of(), "Upgrading to Tier " + tier, "TIER " + tier + "!", 140);
     }
+
+    private static float holoPitch(long delay, long lead) { return Math.min(1f, delay / (float) Math.max(10, lead + 8)); }
 
     private void construct(Player p, int i, List<BlockDisplay> removeList, List<BlockDisplay> addList, List<BlockDisplay> fadeOut,
                            String verb, String finaleWord, long buildTicks) {
@@ -808,13 +813,44 @@ public final class HubService {
         });
         p.showEntity(plugin, scan);
         p.playSound(pad, org.bukkit.Sound.BLOCK_BEACON_POWER_SELECT, 0.7f, 0.7f);
-        // blueprint flicker
-        for (int f = 0; f < (fadeOut.isEmpty() ? 0 : 4); f++) {
-            final boolean on = f % 2 == 1;
+        // Blueprint: the old wireframe (first build) bursts away, and a glowing holographic preview of every
+        // new part is "printed" bottom-up. Each preview is replaced by the real part when that part lands.
+        for (BlockDisplay d : fadeOut) {
+            p.hideEntity(plugin, d);
+            var t0 = d.getTransformation().getTranslation();
+            p.spawnParticle(Particle.END_ROD, pad.clone().add(t0.x(), t0.y() + 0.1, t0.z()), 1, 0.05, 0.05, 0.05, 0.03);
+        }
+        Map<BlockDisplay, BlockDisplay> preview = new HashMap<>();
+        for (int k = 0; k < pieces.size(); k++) {
+            BlockDisplay real = pieces.get(k);
+            org.bukkit.util.Transformation fin = real.getTransformation();
+            var tr = fin.getTranslation();
+            var sc = fin.getScale();
+            org.joml.Vector3f grown = new org.joml.Vector3f(sc).mul(1.04f);
+            org.joml.Vector3f grownTr = new org.joml.Vector3f(tr).sub(sc.x() * 0.02f, 0, sc.z() * 0.02f);
+            BlockDisplay holo = world.spawn(real.getLocation(), BlockDisplay.class, d -> {
+                d.setBlock(Material.LIGHT_BLUE_STAINED_GLASS.createBlockData());
+                d.setPersistent(false);
+                d.setVisibleByDefault(false);
+                d.setBrightness(new Display.Brightness(15, 15));
+                d.setGlowing(true);
+                d.setGlowColorOverride(org.bukkit.Color.fromRGB(127, 212, 255));
+                d.setTransformation(new org.bukkit.util.Transformation(grownTr, fin.getLeftRotation(),
+                        new org.joml.Vector3f(grown.x(), 0.001f, grown.z()), fin.getRightRotation()));
+            });
+            preview.put(real, holo);
+            long delay = (long) k * Math.max(10, lead + 8) / n;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline()) return;
-                for (BlockDisplay d : m.parts(MachineModel.Part.BLUEPRINT)) { if (on) p.showEntity(plugin, d); else p.hideEntity(plugin, d); }
-            }, f * 2L);
+                if (!p.isOnline() || !holo.isValid()) return;
+                p.showEntity(plugin, holo);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!holo.isValid()) return;
+                    holo.setInterpolationDelay(0);
+                    holo.setInterpolationDuration(6);
+                    holo.setTransformation(new org.bukkit.util.Transformation(grownTr, fin.getLeftRotation(), grown, fin.getRightRotation()));
+                }, 1L);
+                if (delay % 3 == 0) p.playSound(pad, org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.25f, 1.4f + 0.6f * holoPitch(delay, lead));
+            }, delay);
         }
 
         for (int k = 0; k < pieces.size(); k++) {
@@ -846,6 +882,8 @@ public final class HubService {
                 }, 1L);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> {
                     ghost.remove();
+                    BlockDisplay hol = preview.remove(real);
+                    if (hol != null) hol.remove();
                     if (!p.isOnline()) return;
                     p.showEntity(plugin, real);
                     Location at = pad.clone().add(centre.x(), centre.y(), centre.z());
@@ -859,37 +897,27 @@ public final class HubService {
                         scan.setInterpolationDuration(5);
                         scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.6f, tr.y() + sc.y(), -1.6f), new org.joml.Quaternionf(), new org.joml.Vector3f(3.2f, 0.02f, 3.2f), new org.joml.Quaternionf()));
                     }
-                    int pct = (int) Math.round(100.0 * (idx + 1) / n);
-                    p.sendActionBar(Text.mm("<#7FD4FF>" + verb + " <white>" + Text.escape(gname) + " " + Holo.bar(pct / 100.0, 20) + " <white>" + pct + "%"));
+                    buildBar.progress(p, key, gname, verb, (idx + 1) / (double) n);
                 }, 8L);
             }, delay);
         }
         // finale
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline()) { scan.remove(); building.remove(key); return; }
+            if (!p.isOnline()) { scan.remove(); building.remove(key); preview.values().forEach(Entity::remove); return; }
             if (scan.isValid()) {
                 scan.setInterpolationDelay(0);
                 scan.setInterpolationDuration(8);
                 scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-3f, 0.05f, -3f), new org.joml.Quaternionf(), new org.joml.Vector3f(6f, 0.001f, 6f), new org.joml.Quaternionf()));
             }
-            // blueprint (first build only) dissolves edge by edge
-            List<BlockDisplay> bp = fadeOut;
-            for (int k = 0; k < bp.size(); k++) {
-                BlockDisplay d = bp.get(k);
-                Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    if (!p.isOnline()) return;
-                    p.hideEntity(plugin, d);
-                    var t = d.getTransformation().getTranslation();
-                    p.spawnParticle(Particle.END_ROD, pad.clone().add(t.x(), t.y() + 0.1, t.z()), 2, 0.05, 0.05, 0.05, 0.01);
-                }, k);
-            }
+            preview.values().forEach(Entity::remove);
+            preview.clear();
         }, lead + total + 20);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             scan.remove();
             building.remove(key);
             if (!p.isOnline()) return;
             MachineFx.tierUp(plugin, p, pad, accent, "<#7FE8B6><bold>" + Text.escape(gname.toUpperCase(java.util.Locale.ROOT)) + " " + finaleWord);
-            p.sendActionBar(Text.mm("<#7FE8B6><bold>✔ " + Text.escape(gname) + " " + (fadeOut.isEmpty() ? "upgraded" : "is online")));
+            buildBar.finish(p, key, Text.escape(gname) + " " + (fadeOut.isEmpty() ? "upgraded" : "is online"));
         }, lead + total + 32);
     }
 
