@@ -180,7 +180,9 @@ public final class TerminalContent {
     boolean isNew(PlayerSession s, UpgradeDef u) {
         if (!u.tree().equals("upgrades") || s.data.level(u.id()) > 0) return false;
         GameEngine.Status st = e().upgradeStatus(s, u);
-        if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE) return false;
+        // nothing to buy: locked, maxed / already unlocked by another layer, or hidden (collector-only under auto-collect)
+        if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE || st == GameEngine.Status.MAXED) return false;
+        if (e().autoCollectActive(s) && collectorOnly(u)) return false;
         if (plugin.hub().tutorial() != null && plugin.hub().tutorial().active(s)) return false;
         return !seen(s).contains(u.id());
     }
