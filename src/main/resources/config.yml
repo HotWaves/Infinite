@@ -87,12 +87,6 @@ world:
   # Core block of each generator's machine, in generator order (machines grow with level).
   machine-blocks: [COPPER_BLOCK, IRON_BLOCK, EMERALD_BLOCK, AMETHYST_BLOCK, CRYING_OBSIDIAN, LAPIS_BLOCK, GOLD_BLOCK, OBSIDIAN, DIAMOND_BLOCK, NETHERITE_BLOCK]
 
-menu-item:
-  enabled: true
-  slot: 8
-  material: NETHER_STAR
-  name: '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient> <gray>(Right-click)'
-
 leaderboards:
   refresh-seconds: 60
   size: 10

@@ -3,10 +3,6 @@ package com.infinite.world;
 import com.infinite.Infinite;
 import com.infinite.engine.GameEngine;
 import com.infinite.engine.PlayerSession;
-import com.infinite.gui.AutomationMenu;
-import com.infinite.gui.LayersMenu;
-import com.infinite.gui.ResearchMenu;
-import com.infinite.gui.UpgradeTreeMenu;
 import com.infinite.model.Currency;
 import com.infinite.model.GeneratorDef;
 import com.infinite.model.LayerDef;
@@ -14,63 +10,76 @@ import com.infinite.service.LeaderboardService;
 import com.infinite.util.BigMath;
 import com.infinite.util.NumberFormatter;
 import com.infinite.util.Text;
-import io.papermc.paper.math.Position;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
-import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.util.Vector;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * The shared hub. Everyone stands in the same void-world build; what each player SEES is personal:
+ * The shared hub. Everyone stands in one void-world build; what each player SEES is personal.
  * <ul>
- *   <li>Generator machines are client-side block changes sent only to their owner, growing with level.</li>
- *   <li>Every pad and station has a hologram per player, visible only to that player.</li>
- *   <li>One shared Interaction entity per pad/station routes clicks to the clicking player's profile.</li>
+ *   <li>Machines, stations and decor are block-display models. Machine parts are shared entities shown
+ *       per player according to that player's level, so the entity count does not grow with players.</li>
+ *   <li>Every hologram with personal numbers is a per-player TextDisplay visible only to its owner.</li>
+ *   <li>Everything is used by clicking it: generator machines, stations and wall terminals.</li>
  * </ul>
- * Entities are non-persistent and recreated on enable, so nothing leaks into the world save.
+ * Only the walkable floor is made of real blocks. All entities are non-persistent and rebuilt on enable.
  */
 public final class HubService {
-    public enum Station { COLLECTOR, UPGRADES, PRESTIGE, RESEARCH, AUTOMATION }
+    public enum Station { COLLECTOR, ALTAR, REACTOR }
 
-    private static final int FLOOR_Y = 63;
-    private static final int MAX_HEIGHT = 4;
+    static final int FLOOR_Y = 63;
     private static final int[] PAD_X = {-12, -6, 0, 6, 12};
+    private static final Material[] ACCENTS = {
+            Material.LIGHT_BLUE_STAINED_GLASS, Material.WHITE_STAINED_GLASS, Material.LIME_STAINED_GLASS, Material.MAGENTA_STAINED_GLASS,
+            Material.PURPLE_STAINED_GLASS, Material.CYAN_STAINED_GLASS, Material.YELLOW_STAINED_GLASS, Material.BLUE_STAINED_GLASS,
+            Material.LIGHT_BLUE_STAINED_GLASS, Material.PINK_STAINED_GLASS};
 
     private final Infinite plugin;
+    private final TerminalContent content;
     private World world;
     private Location spawn;
-    private final Map<UUID, Object> targets = new HashMap<>();          // interaction uuid -> GeneratorDef id (String) or Station
     private final List<Entity> shared = new ArrayList<>();
+    private final List<Display> spinners = new ArrayList<>();
+    private final List<Display> counterSpinners = new ArrayList<>();
+    private final List<MachineModel> machines = new ArrayList<>();
+    private final Map<UUID, String> genHitboxes = new HashMap<>();
+    private final Map<UUID, Station> stationHitboxes = new HashMap<>();
+    private final List<Terminal> terminals = new ArrayList<>();
     private final Map<UUID, Map<String, TextDisplay>> holograms = new HashMap<>();
-    private final Map<UUID, Map<String, Integer>> sentMachines = new HashMap<>();
-    private final Map<UUID, Long> prestigeArmed = new HashMap<>();
+    private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
     private TextDisplay leaderboard;
+    private int leaderboardCategory;
     private List<Material> machineBlocks = List.of();
 
-    public HubService(Infinite plugin) { this.plugin = plugin; }
+    public HubService(Infinite plugin) {
+        this.plugin = plugin;
+        this.content = new TerminalContent(plugin);
+    }
 
     public World world() { return world; }
     public Location spawn() { return spawn.clone(); }
     public boolean enabled() { return world != null; }
 
-    // ================================================================== setup
+    // ================================================================== lifecycle
 
     public void enable() {
         var cfg = plugin.getConfig();
@@ -88,7 +97,7 @@ public final class HubService {
         world.setGameRule(GameRules.KEEP_INVENTORY, true);
         world.setTime(18000);
         world.setStorm(false);
-        spawn = new Location(world, 0.5, FLOOR_Y + 1, 13.5, 180f, 0f);
+        spawn = new Location(world, 0.5, FLOOR_Y + 1, 14.5, 180f, 0f);
         world.setSpawnLocation(spawn);
         machineBlocks = new ArrayList<>();
         for (String m : cfg.getStringList("world.machine-blocks")) {
@@ -96,127 +105,197 @@ public final class HubService {
             if (mat != null && mat.isBlock()) machineBlocks.add(mat);
         }
         if (machineBlocks.isEmpty()) machineBlocks = List.of(Material.COPPER_BLOCK);
-        // keep the hub loaded so its (non-persistent) entities are never unloaded
         for (int cx = -2; cx <= 1; cx++) for (int cz = -2; cz <= 1; cz++) world.getChunkAt(cx, cz).addPluginChunkTicket(plugin);
-        build();
-        spawnShared();
+        // clear stray displays from a previous crash (non-persistent entities normally never survive)
+        for (Entity e : world.getEntities()) if (!(e instanceof Player)) e.remove();
+        buildFloor();
+        buildMachines();
+        buildStations();
+        buildTerminals();
+        buildDecor();
+        leaderboard = Holo.text(world, new Location(world, -10.5, FLOOR_Y + 2.2, 13.5), false, true, 1f);
+        leaderboard.setBackgroundColor(org.bukkit.Color.fromARGB(140, 8, 10, 18));
+        updateLeaderboard();
     }
 
     public void disable() {
         for (Player p : Bukkit.getOnlinePlayers()) removePlayer(p);
+        terminals.forEach(Terminal::remove);
+        terminals.clear();
+        machines.forEach(MachineModel::remove);
+        machines.clear();
         shared.forEach(Entity::remove);
-        if (world != null) world.removePluginChunkTickets(plugin);
         shared.clear();
-        targets.clear();
+        spinners.clear();
+        counterSpinners.clear();
+        genHitboxes.clear();
+        stationHitboxes.clear();
         if (leaderboard != null) leaderboard.remove();
+        if (world != null) world.removePluginChunkTickets(plugin);
     }
 
-    /** Generator pad position for generator index i (two rows of five; back row raised). */
-    private int[] pad(int i) {
+    // ================================================================== layout
+
+    /** Generator pad i: front row of five on the floor, back row of five on the raised dais. */
+    private Location pad(int i) {
         int row = i / PAD_X.length, col = i % PAD_X.length;
-        int z = row == 0 ? -5 : -12;
-        int y = row == 0 ? FLOOR_Y : FLOOR_Y + 3;
-        return new int[]{PAD_X[col], y, z};
+        int z = row == 0 ? -4 : -12;
+        int y = row == 0 ? FLOOR_Y + 1 : FLOOR_Y + 4;
+        return new Location(world, PAD_X[col] + 0.5, y, z + 0.5);
     }
 
-    private int[] station(Station s) {
-        return new int[]{-12 + s.ordinal() * 6, FLOOR_Y, 5};
+    private Location station(Station s) {
+        return switch (s) {
+            case COLLECTOR -> new Location(world, -5.5, FLOOR_Y + 1, 6.5);
+            case ALTAR -> new Location(world, 0.5, FLOOR_Y + 1, 4.5);
+            case REACTOR -> new Location(world, 6.5, FLOOR_Y + 1, 6.5);
+        };
     }
 
-    private void set(int x, int y, int z, Material m) {
-        world.getBlockAt(x, y, z).setType(m, false);
-    }
+    private void set(int x, int y, int z, Material m) { world.getBlockAt(x, y, z).setType(m, false); }
 
-    /** Builds the shared hub with real blocks (idempotent). */
-    private void build() {
-        // main floor
-        for (int x = -18; x <= 18; x++) for (int z = -18; z <= 18; z++) {
-            boolean edge = Math.abs(x) == 18 || Math.abs(z) == 18;
-            boolean line = (x % 6 == 0 && z > -2) || z == 9;
-            set(x, FLOOR_Y, z, edge ? Material.CYAN_STAINED_GLASS : line ? Material.POLISHED_BLACKSTONE_BRICKS : Material.BLACK_CONCRETE);
-            for (int y = FLOOR_Y + 1; y <= FLOOR_Y + 12; y++) if (!(z <= -9 && y <= FLOOR_Y + 3)) set(x, y, z, Material.AIR);
+    /** The only real blocks: a walkable, patterned floor with a raised back dais. Idempotent. */
+    private void buildFloor() {
+        for (int x = -19; x <= 19; x++) for (int z = -19; z <= 19; z++) {
+            for (int y = FLOOR_Y - 1; y <= FLOOR_Y + 14; y++) set(x, y, z, Material.AIR);
+            int ax = Math.abs(x), az = Math.abs(z);
+            Material m;
+            if (ax == 19 || az == 19) m = Material.CYAN_STAINED_GLASS;
+            else if (ax == 18 || az == 18) m = Material.POLISHED_BLACKSTONE_BRICKS;
+            else if ((x + z) % 2 == 0) m = Material.BLACK_CONCRETE;
+            else m = Material.GRAY_CONCRETE;
+            if (az < 18 && ax < 18 && (x == 0 || z == 9) && z > -8) m = Material.LIGHT_BLUE_STAINED_GLASS; // glowing walkways
+            set(x, FLOOR_Y, z, m);
+            if (m == Material.LIGHT_BLUE_STAINED_GLASS || m == Material.CYAN_STAINED_GLASS) set(x, FLOOR_Y - 1, z, Material.SEA_LANTERN);
+            else set(x, FLOOR_Y - 1, z, Material.POLISHED_BLACKSTONE);
         }
-        // raised back dais (z -18..-9) with steps
-        for (int x = -18; x <= 18; x++) for (int z = -18; z <= -9; z++) {
+        // dais (back third), 3 high, with a wide staircase in the middle
+        for (int x = -18; x <= 18; x++) for (int z = -18; z <= -8; z++) {
             for (int y = FLOOR_Y + 1; y <= FLOOR_Y + 2; y++) set(x, y, z, Material.POLISHED_BLACKSTONE);
-            set(x, FLOOR_Y + 3, z, Math.abs(x) == 18 || z == -18 ? Material.CYAN_STAINED_GLASS : Material.BLACK_CONCRETE);
+            set(x, FLOOR_Y + 3, z, z == -8 ? Material.CYAN_STAINED_GLASS : ((x + z) % 2 == 0 ? Material.BLACK_CONCRETE : Material.GRAY_CONCRETE));
         }
         for (int x = -2; x <= 2; x++) {
-            set(x, FLOOR_Y + 1, -8, Material.POLISHED_BLACKSTONE_BRICK_STAIRS);
-            set(x, FLOOR_Y + 2, -9, Material.POLISHED_BLACKSTONE_BRICK_STAIRS);
-            set(x, FLOOR_Y + 3, -9, Material.AIR);
+            stairs(x, FLOOR_Y + 1, -7);
+            stairs(x, FLOOR_Y + 2, -8);
+            stairs(x, FLOOR_Y + 3, -9);
+            set(x, FLOOR_Y + 3, -8, Material.AIR);
+            set(x, FLOOR_Y + 4, -9, Material.AIR);
         }
-        for (int x = -2; x <= 2; x++) {
-            var b = world.getBlockAt(x, FLOOR_Y + 1, -8);
-            if (b.getBlockData() instanceof org.bukkit.block.data.type.Stairs st) { st.setFacing(org.bukkit.block.BlockFace.NORTH); b.setBlockData(st, false); }
-            var b2 = world.getBlockAt(x, FLOOR_Y + 2, -9);
-            if (b2.getBlockData() instanceof org.bukkit.block.data.type.Stairs st) { st.setFacing(org.bukkit.block.BlockFace.NORTH); b2.setBlockData(st, false); }
-        }
-        // lights under the glass edge
-        for (int x = -18; x <= 18; x += 6) { set(x, FLOOR_Y - 1, 18, Material.SEA_LANTERN); set(x, FLOOR_Y - 1, -18, Material.SEA_LANTERN); }
-        // generator pads
-        List<GeneratorDef> gens = plugin.engine().content().generators;
-        for (int i = 0; i < Math.min(10, gens.size()); i++) {
-            int[] p = pad(i);
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
-                set(p[0] + dx, p[1], p[2] + dz, dx == 0 && dz == 0 ? Material.SEA_LANTERN : Material.CYAN_TERRACOTTA);
-            for (int y = p[1] + 1; y <= p[1] + MAX_HEIGHT; y++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) set(p[0] + dx, y, p[2] + dz, Material.AIR);
-        }
-        // stations
-        Material[][] looks = {
-                {Material.LODESTONE, Material.HOPPER},           // collector
-                {Material.SMITHING_TABLE, Material.ANVIL},        // upgrades
-                {Material.CRYING_OBSIDIAN, Material.BEACON},      // prestige
-                {Material.BOOKSHELF, Material.ENCHANTING_TABLE},  // research
-                {Material.PISTON, Material.OBSERVER}};            // automation
-        for (Station s : Station.values()) {
-            int[] p = station(s);
-            set(p[0], p[1], p[2], Material.SEA_LANTERN);
-            set(p[0], p[1] + 1, p[2], looks[s.ordinal()][0]);
-            set(p[0], p[1] + 2, p[2], looks[s.ordinal()][1]);
+        // pads: glowing ring set into the floor
+        for (int i = 0; i < 10; i++) {
+            Location p = pad(i);
+            int px = p.getBlockX(), py = p.getBlockY() - 1, pz = p.getBlockZ();
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                boolean ring = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+                set(px + dx, py, pz + dz, ring ? Material.CYAN_STAINED_GLASS : Material.POLISHED_BLACKSTONE_BRICKS);
+                set(px + dx, py - 1, pz + dz, ring ? Material.SEA_LANTERN : Material.POLISHED_BLACKSTONE);
+            }
         }
     }
 
-    private Location center(int x, double y, int z) { return new Location(world, x + 0.5, y, z + 0.5); }
-
-    private void spawnShared() {
-        List<GeneratorDef> gens = plugin.engine().content().generators;
-        for (int i = 0; i < Math.min(10, gens.size()); i++) {
-            int[] p = pad(i);
-            Interaction in = world.spawn(center(p[0], p[1] + 1, p[2]), Interaction.class, e -> {
-                e.setInteractionWidth(3.1f);
-                e.setInteractionHeight(MAX_HEIGHT + 0.2f);
-                e.setResponsive(true);
-                e.setPersistent(false);
-            });
-            shared.add(in);
-            targets.put(in.getUniqueId(), gens.get(i).id());
+    private void stairs(int x, int y, int z) {
+        var b = world.getBlockAt(x, y, z);
+        b.setType(Material.POLISHED_BLACKSTONE_BRICK_STAIRS, false);
+        if (b.getBlockData() instanceof org.bukkit.block.data.type.Stairs st) {
+            st.setFacing(org.bukkit.block.BlockFace.NORTH);
+            b.setBlockData(st, false);
         }
-        for (Station s : Station.values()) {
-            int[] p = station(s);
-            Interaction in = world.spawn(center(p[0], p[1] + 1, p[2]), Interaction.class, e -> {
-                e.setInteractionWidth(1.6f);
-                e.setInteractionHeight(2.2f);
-                e.setResponsive(true);
-                e.setPersistent(false);
-            });
-            shared.add(in);
-            targets.put(in.getUniqueId(), s);
-        }
-        leaderboard = world.spawn(new Location(world, 16.5, FLOOR_Y + 3.5, 12.5), TextDisplay.class, t -> {
-            style(t);
-            t.setPersistent(false);
-        });
-        updateLeaderboard();
     }
 
-    private static void style(TextDisplay t) {
-        t.setBillboard(Display.Billboard.CENTER);
-        t.setBackgroundColor(Color.fromARGB(150, 10, 12, 20));
-        t.setShadowed(true);
-        t.setLineWidth(220);
-        t.setViewRange(0.6f);
-        t.setBrightness(new Display.Brightness(15, 15));
+    private void buildMachines() {
+        List<GeneratorDef> gens = plugin.engine().content().generators;
+        for (int i = 0; i < Math.min(10, gens.size()); i++) {
+            Location c = pad(i);
+            machines.add(new MachineModel(world, c, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)), ACCENTS[i % ACCENTS.length]));
+            var hit = Holo.hitbox(world, c, 3.2f, 3.9f);
+            shared.add(hit);
+            genHitboxes.put(hit.getUniqueId(), gens.get(i).id());
+        }
+    }
+
+    private BlockDisplay deco(Location c, Material m, float sx, float sy, float sz, float ox, float y, float oz, float tilt, boolean glow, int spin) {
+        BlockDisplay d = Holo.block(world, c, m, sx, sy, sz, ox, y, oz, tilt, true, glow);
+        shared.add(d);
+        if (spin > 0) spinners.add(d); else if (spin < 0) counterSpinners.add(d);
+        return d;
+    }
+
+    private void buildStations() {
+        // Collector: a vault with a spinning gold core inside a glass cylinder
+        Location c = station(Station.COLLECTOR);
+        deco(c, Material.POLISHED_BLACKSTONE, 1.8f, 0.3f, 1.8f, 0, 0, 0, 0, false, 0);
+        deco(c, Material.LIME_STAINED_GLASS, 1.95f, 0.05f, 1.95f, 0, 0.3f, 0, 0, true, 0);
+        deco(c, Material.LIME_STAINED_GLASS, 1.2f, 1.6f, 1.2f, 0, 0.35f, 0, 0, true, -1);
+        deco(c, Material.GOLD_BLOCK, 0.55f, 0.55f, 0.55f, 0, 0.85f, 0, 45, true, 1);
+        deco(c, Material.POLISHED_BLACKSTONE, 1.6f, 0.2f, 1.6f, 0, 1.95f, 0, 0, false, 0);
+        deco(c, Material.HOPPER, 0.6f, 0.6f, 0.6f, 0, 2.15f, 0, 0, false, 0);
+        // Prestige altar: obsidian steps, beacon heart, orbiting shards
+        c = station(Station.ALTAR);
+        deco(c, Material.CRYING_OBSIDIAN, 2.4f, 0.25f, 2.4f, 0, 0, 0, 0, true, 0);
+        deco(c, Material.OBSIDIAN, 1.6f, 0.5f, 1.6f, 0, 0.25f, 0, 0, false, 0);
+        deco(c, Material.BEACON, 0.8f, 0.8f, 0.8f, 0, 0.75f, 0, 0, true, 0);
+        deco(c, Material.LIGHT_BLUE_STAINED_GLASS, 0.5f, 0.5f, 0.5f, 0, 1.9f, 0, 45, true, 1);
+        for (int k = 0; k < 4; k++) {
+            double a = Math.toRadians(k * 90);
+            deco(c, Material.AMETHYST_BLOCK, 0.22f, 0.22f, 0.22f, (float) (Math.cos(a) * 1.1), 1.6f, (float) (Math.sin(a) * 1.1), 45, true, -1);
+        }
+        // Reactor (Overclock): coil tower with a red core
+        c = station(Station.REACTOR);
+        deco(c, Material.POLISHED_BLACKSTONE, 1.8f, 0.3f, 1.8f, 0, 0, 0, 0, false, 0);
+        deco(c, Material.RED_STAINED_GLASS, 1.95f, 0.05f, 1.95f, 0, 0.3f, 0, 0, true, 0);
+        for (int k = 0; k < 4; k++) deco(c, Material.COPPER_BLOCK, 1.3f - k * 0.2f, 0.12f, 1.3f - k * 0.2f, 0, 0.5f + k * 0.45f, 0, 0, false, k % 2 == 0 ? 1 : -1);
+        deco(c, Material.REDSTONE_BLOCK, 0.4f, 1.8f, 0.4f, 0, 0.35f, 0, 0, true, 0);
+        deco(c, Material.RED_STAINED_GLASS, 0.6f, 0.6f, 0.6f, 0, 2.25f, 0, 45, true, 1);
+        for (Station s : Station.values()) {
+            var hit = Holo.hitbox(world, station(s), 2.2f, 2.8f);
+            shared.add(hit);
+            stationHitboxes.put(hit.getUniqueId(), s);
+        }
+    }
+
+    private void buildTerminals() {
+        // west wall faces east, east wall faces west
+        terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 0.5), new Vector(1, 0, 0),
+                "<#4FD8FF><bold>UPGRADES", content.upgradeTabs()));
+        terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 9.5), new Vector(1, 0, 0),
+                "<#B98CFF><bold>RESEARCH LAB", content.researchTabs()));
+        terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 0.5), new Vector(-1, 0, 0),
+                "<#FF6BE6><bold>ASCENSION CORE", content.ascensionTabs()));
+        terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 9.5), new Vector(-1, 0, 0),
+                "<#5CFFEA><bold>CONTROL ROOM", content.controlTabs()));
+    }
+
+    private void buildDecor() {
+        // giant halo floating above the hub
+        Location centre = new Location(world, 0.5, FLOOR_Y + 13, 0.5);
+        for (int k = 0; k < 12; k++) {
+            double a = Math.toRadians(k * 30);
+            float ox = (float) (Math.cos(a) * 7), oz = (float) (Math.sin(a) * 7);
+            deco(centre, k % 2 == 0 ? Material.CYAN_STAINED_GLASS : Material.PURPLE_STAINED_GLASS, 0.5f, 0.5f, 0.5f, ox, 0, oz, 45, true, 1);
+        }
+        deco(centre, Material.SEA_LANTERN, 1.2f, 1.2f, 1.2f, 0, -0.6f, 0, 45, true, -1);
+        // corner obelisks with floating crystals
+        int[][] corners = {{-17, -17}, {17, -17}, {-17, 17}, {17, 17}};
+        for (int[] k : corners) {
+            Location l = new Location(world, k[0] + 0.5, k[1] < 0 ? FLOOR_Y + 4 : FLOOR_Y + 1, k[1] + 0.5);
+            deco(l, Material.POLISHED_BLACKSTONE_BRICKS, 0.9f, 4.0f, 0.9f, 0, 0, 0, 0, false, 0);
+            deco(l, Material.CYAN_STAINED_GLASS, 1.0f, 0.08f, 1.0f, 0, 1.3f, 0, 0, true, 0);
+            deco(l, Material.CYAN_STAINED_GLASS, 1.0f, 0.08f, 1.0f, 0, 2.6f, 0, 0, true, 0);
+            deco(l, Material.DIAMOND_BLOCK, 0.6f, 0.6f, 0.6f, 0, 4.6f, 0, 45, true, 1);
+        }
+        // empire board frame on the back wall
+        Location board = new Location(world, 0.5, FLOOR_Y + 4, -18.3, 0, 0);
+        deco(board, Material.BLACK_STAINED_GLASS, 9.0f, 4.2f, 0.05f, 0, 3.0f, 0, 0, false, 0);
+        deco(board, Material.CYAN_STAINED_GLASS, 9.2f, 0.08f, 0.1f, 0, 7.2f, 0, 0, true, 0);
+        deco(board, Material.CYAN_STAINED_GLASS, 9.2f, 0.08f, 0.1f, 0, 2.95f, 0, 0, true, 0);
+        // spawn arch
+        Location arch = new Location(world, 0.5, FLOOR_Y + 1, 16.5);
+        deco(arch, Material.POLISHED_BLACKSTONE_BRICKS, 0.6f, 4.5f, 0.6f, -3f, 0, 0, 0, false, 0);
+        deco(arch, Material.POLISHED_BLACKSTONE_BRICKS, 0.6f, 4.5f, 0.6f, 3f, 0, 0, 0, false, 0);
+        deco(arch, Material.CYAN_STAINED_GLASS, 6.6f, 0.3f, 0.5f, 0, 4.5f, 0, 0, true, 0);
+        TextDisplay welcome = Holo.text(world, new Location(world, 0.5, FLOOR_Y + 5.4, 16.5, 180, 0), true, true, 1.6f);
+        welcome.text(Text.mm("<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient>"));
+        shared.add(welcome);
     }
 
     // ================================================================== per-player
@@ -226,26 +305,23 @@ public final class HubService {
         removePlayer(p);
         Map<String, TextDisplay> map = new HashMap<>();
         List<GeneratorDef> gens = plugin.engine().content().generators;
-        for (int i = 0; i < Math.min(10, gens.size()); i++) {
-            int[] pd = pad(i);
-            map.put("gen:" + gens.get(i).id(), personal(p, center(pd[0], pd[1] + MAX_HEIGHT + 1.3, pd[2])));
-        }
-        for (Station s : Station.values()) {
-            int[] st = station(s);
-            map.put("st:" + s.name(), personal(p, center(st[0], st[1] + 3.4, st[2])));
-        }
-        map.put("board", personal(p, new Location(world, 0.5, FLOOR_Y + 10, -17.5)));
+        for (int i = 0; i < Math.min(10, gens.size()); i++)
+            map.put("gen:" + gens.get(i).id(), personal(p, pad(i).add(0, 4.3, 0), 0.85f));
+        for (Station s : Station.values()) map.put("st:" + s.name(), personal(p, station(s).add(0, 3.0, 0), 0.85f));
+        TextDisplay board = Holo.text(world, new Location(world, 0.5, FLOOR_Y + 7.6, -18.2, 0, 0), true, false, 1.25f);
+        p.showEntity(plugin, board);
+        map.put("board", board);
         holograms.put(p.getUniqueId(), map);
-        sentMachines.put(p.getUniqueId(), new HashMap<>());
-        update(p, true);
+        List<Set<MachineModel.Part>> state = new ArrayList<>();
+        for (int i = 0; i < machines.size(); i++) state.add(null);
+        seen.put(p.getUniqueId(), state);
+        for (Terminal t : terminals) t.addPlayer(p);
+        update(p);
     }
 
-    private TextDisplay personal(Player owner, Location loc) {
-        TextDisplay t = world.spawn(loc, TextDisplay.class, e -> {
-            style(e);
-            e.setPersistent(false);
-            e.setVisibleByDefault(false);
-        });
+    private TextDisplay personal(Player owner, Location loc, float scale) {
+        TextDisplay t = Holo.text(world, loc, false, false, scale);
+        t.setBackgroundColor(org.bukkit.Color.fromARGB(120, 8, 10, 18));
         owner.showEntity(plugin, t);
         return t;
     }
@@ -253,176 +329,156 @@ public final class HubService {
     public void removePlayer(Player p) {
         Map<String, TextDisplay> map = holograms.remove(p.getUniqueId());
         if (map != null) map.values().forEach(Entity::remove);
-        sentMachines.remove(p.getUniqueId());
-        prestigeArmed.remove(p.getUniqueId());
+        List<Set<MachineModel.Part>> state = seen.remove(p.getUniqueId());
+        if (state != null && p.isOnline()) for (int i = 0; i < machines.size(); i++) machines.get(i).apply(plugin, p, state.get(i), EnumSet.noneOf(MachineModel.Part.class));
+        for (Terminal t : terminals) t.removePlayer(p);
     }
 
-    /** Refreshes this player's holograms (only changed text is sent) and machines. */
-    public void update(Player p, boolean forceMachines) {
+    /** Refreshes this player's machines, holograms and terminals (only changes are sent). */
+    public void update(Player p) {
         Map<String, TextDisplay> map = holograms.get(p.getUniqueId());
         PlayerSession s = plugin.players().get(p);
         if (map == null || s == null) return;
         GameEngine e = plugin.engine();
         List<GeneratorDef> gens = e.content().generators;
-        Map<Position, BlockData> changes = new HashMap<>();
-        Map<String, Integer> sent = sentMachines.get(p.getUniqueId());
-        for (int i = 0; i < Math.min(10, gens.size()); i++) {
+        List<Set<MachineModel.Part>> state = seen.get(p.getUniqueId());
+        for (int i = 0; i < machines.size() && i < gens.size(); i++) {
             GeneratorDef g = gens.get(i);
-            setText(map.get("gen:" + g.id()), generatorText(s, g));
             long owned = s.data.owned(g.id());
-            int height = owned <= 0 ? 0 : (int) Math.min(MAX_HEIGHT, 1 + g.level(owned));
-            if (forceMachines || sent.getOrDefault(g.id(), -1) != height) {
-                sent.put(g.id(), height);
-                machine(changes, i, height, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)));
+            boolean unlocked = e.generatorUnlocked(s, g);
+            int height = owned <= 0 ? 0 : (int) Math.min(4, 1 + g.level(owned));
+            Set<MachineModel.Part> now = MachineModel.visible(unlocked, owned, height);
+            if (!now.equals(state.get(i))) {
+                if (state.get(i) != null && now.size() > state.get(i).size())
+                    p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
+                machines.get(i).apply(plugin, p, state.get(i), now);
+                state.set(i, now);
             }
+            Holo.set(map.get("gen:" + g.id()), generatorText(s, g, unlocked));
         }
-        if (!changes.isEmpty()) p.sendMultiBlockChange(changes);
-        for (Station st : Station.values()) setText(map.get("st:" + st.name()), stationText(p, s, st));
-        setText(map.get("board"), boardText(p, s));
-    }
-
-    private void machine(Map<Position, BlockData> out, int index, int height, Material block) {
-        int[] p = pad(index);
-        BlockData air = Material.AIR.createBlockData();
-        BlockData core = block.createBlockData();
-        BlockData glass = Material.TINTED_GLASS.createBlockData();
-        BlockData light = Material.END_ROD.createBlockData();
-        for (int dy = 1; dy <= MAX_HEIGHT; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-            BlockData d = air;
-            if (dy <= height) {
-                if (dx == 0 && dz == 0) d = core;
-                else if (Math.abs(dx) == 1 && Math.abs(dz) == 1) d = dy == height ? light : glass;
-            }
-            out.put(Position.block(p[0] + dx, p[1] + dy, p[2] + dz), d);
-        }
-    }
-
-    private static void setText(TextDisplay t, String mm) {
-        if (t == null || !t.isValid()) return;
-        Component c = Text.mm(mm);
-        if (!c.equals(t.text())) t.text(c);
+        for (Station st : Station.values()) Holo.set(map.get("st:" + st.name()), stationText(p, s, st));
+        Holo.set(map.get("board"), boardText(p, s));
+        for (Terminal t : terminals) t.render(p);
     }
 
     // ================================================================== text
 
-    private String modeLabel(PlayerSession s) { return s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode; }
-
-    private String generatorText(PlayerSession s, GeneratorDef g) {
+    private String generatorText(PlayerSession s, GeneratorDef g, boolean unlocked) {
         GameEngine e = plugin.engine();
+        if (!unlocked) return "<#5A6072>🔒 <bold>LOCKED</bold>\n<#8C93A8>" + String.join("\n", g.unlock().describe());
         long owned = s.data.owned(g.id());
-        if (!e.generatorUnlocked(s, g)) {
-            return "<#5A6072>🔒 <bold>LOCKED</bold>\n<#8C93A8>" + String.join("\n", g.unlock().describe());
-        }
+        String mode = s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode;
         StringBuilder sb = new StringBuilder();
         sb.append(g.name()).append(" <#5A6072>×<white>").append(NumberFormatter.format(owned)).append('\n');
-        sb.append("<#5CFF9D>$").append(NumberFormatter.format(s.generatorIncome(g.id()))).append("/s");
-        if (g.milestoneEvery() > 0) {
+        if (owned == 0) sb.append("<#8C93A8>Blueprint — buy one to build it\n");
+        else sb.append("<#5CFF9D>$").append(NumberFormatter.format(s.generatorIncome(g.id()))).append("/s");
+        if (g.milestoneEvery() > 0 && owned > 0) {
             long lvl = g.level(owned);
-            double frac = (owned % g.milestoneEvery()) / (double) g.milestoneEvery();
-            sb.append(" <#5A6072>| <#8C93A8>Lv <white>").append(lvl).append('\n').append(bar(frac, 12))
-                    .append(" <#8C93A8>").append((lvl + 1) * g.milestoneEvery() - owned).append(" to x").append(NumberFormatter.format(g.milestoneMultiplier()));
+            sb.append(" <#5A6072>· <#8C93A8>Lv <white>").append(lvl).append('\n')
+                    .append(Holo.bar((owned % g.milestoneEvery()) / (double) g.milestoneEvery(), 14))
+                    .append(" <#8C93A8>x").append(NumberFormatter.format(g.milestoneMultiplier())).append(" in ").append((lvl + 1) * g.milestoneEvery() - owned).append('\n');
         }
         GameEngine.Purchase q = e.quote(s, g, s.buyMode);
-        sb.append('\n');
-        if (!e.bulkUnlocked(s, s.buyMode)) sb.append("<#FF5C5C>Buy ").append(modeLabel(s)).append(" locked");
+        if (!e.bulkUnlocked(s, s.buyMode)) sb.append("<#FF5C5C>Buy ").append(mode).append(" locked");
         else if (q.status() == GameEngine.Status.MAXED) sb.append("<#5CFF9D>MAXED");
-        else sb.append(q.status() == GameEngine.Status.OK ? "<#5CFF9D>▶ " : "<#FF5C5C>✖ ")
-                    .append("Buy ").append(modeLabel(s)).append(q.quantity() > 1 || s.buyMode.equals("max") ? " (" + q.quantity() + ")" : "")
-                    .append(": $").append(NumberFormatter.format(q.cost()));
-        sb.append("\n<#5A6072>R-click buy · L-click x1 · Sneak+R mode");
+        else sb.append(q.status() == GameEngine.Status.OK ? "<#5CFF9D>▶ " : "<#FF5C5C>✖ ").append("Buy ").append(mode)
+                    .append(q.quantity() > 1 || s.buyMode.equals("max") ? " (" + q.quantity() + ")" : "").append(" <white>$").append(NumberFormatter.format(q.cost()));
         return sb.toString();
-    }
-
-    private static String bar(double f, int w) {
-        f = Math.max(0, Math.min(1, f));
-        int n = (int) Math.round(f * w);
-        return "<#5CFF9D>" + "▌".repeat(n) + "<#3A3F4E>" + "▌".repeat(w - n);
     }
 
     private String stationText(Player p, PlayerSession s, Station st) {
         GameEngine e = plugin.engine();
         return switch (st) {
             case COLLECTOR -> {
-                if (e.autoCollectActive(s)) yield "<#5CFF9D><bold>COLLECTOR</bold>\n<#8C93A8>Auto Collect active\n<#5CFF9D>+$" + NumberFormatter.format(s.income()) + "/s";
+                String off = s.data.offlinePending().signum() > 0 ? "\n<#B98CFF>+$" + NumberFormatter.format(s.data.offlinePending()) + " offline earnings" : "";
+                if (e.autoCollectActive(s)) yield "<#5CFF9D><bold>COLLECTOR</bold>\n<#8C93A8>Auto Collect <#5CFF9D>ON" + off
+                        + (off.isEmpty() ? "" : "\n<#5A6072>Click to claim");
                 double f = s.storageCap().signum() > 0 ? BigMath.div(s.data.uncollected(), s.storageCap()).doubleValue() : 0;
-                String off = s.data.offlinePending().signum() > 0 ? "\n<#B98CFF>+ $" + NumberFormatter.format(s.data.offlinePending()) + " offline" : "";
                 yield "<#5CFF9D><bold>COLLECTOR</bold>\n<white>$" + NumberFormatter.format(s.data.uncollected()) + " <#5A6072>/ $" + NumberFormatter.format(s.storageCap())
-                        + "\n" + bar(f, 16) + (f >= 1 ? "\n<#FF5C5C><bold>FULL!</bold>" : "") + off + "\n<#5A6072>Click to collect";
+                        + "\n" + Holo.bar(f, 18) + (f >= 1 ? "\n<#FF5C5C><bold>STORAGE FULL</bold>" : "") + off + "\n<#5A6072>Click to collect";
             }
-            case UPGRADES -> {
-                long affordable = e.content().tree("upgrades").stream().filter(u -> e.upgradeStatus(s, u) == GameEngine.Status.OK).count();
-                yield "<#4FD8FF><bold>UPGRADES</bold>\n" + (affordable > 0 ? "<#5CFF9D>" + affordable + " affordable!" : "<#8C93A8>Nothing affordable")
-                        + "\n<#5A6072>Click to browse";
-            }
-            case PRESTIGE -> {
+            case ALTAR -> {
                 LayerDef l = e.content().layers.getFirst();
                 BigDecimal pending = e.pendingReward(s, l);
-                boolean ready = e.layerUnlocked(s, l) && pending.signum() > 0 && pending.compareTo(l.minimumReward()) >= 0;
-                boolean armed = prestigeArmed.getOrDefault(p.getUniqueId(), 0L) > e.now();
-                String head = l.color() + "<bold>" + l.name().toUpperCase() + "</bold>\n<#8C93A8>Cores <#4FD8FF>⚡" + NumberFormatter.format(s.data.balance(Currency.ENERGY_CORES))
-                        + "\n<#8C93A8>Pending <#4FD8FF>+" + NumberFormatter.format(pending);
-                if (!e.layerUnlocked(s, l)) yield head + "\n<#FF5C5C>🔒 " + String.join(", ", l.unlock().describe()) + "\n<#5A6072>Sneak-click: all layers";
-                if (armed) yield head + "\n<#FF5C5C><bold>CLICK AGAIN TO CONFIRM</bold>";
-                yield head + "\n" + (ready ? "<#5CFF9D>▶ Click to prestige" : "<#8C93A8>Next at $" + NumberFormatter.format(e.nextRewardAt(s, l)))
-                        + "\n<#5A6072>Sneak-click: all layers";
+                String head = l.color() + "<bold>" + l.name().toUpperCase() + " ALTAR</bold>\n<#8C93A8>Cores <#4FD8FF>⚡" + NumberFormatter.format(s.data.balance(Currency.ENERGY_CORES))
+                        + "  <#8C93A8>Pending <#4FD8FF>+" + NumberFormatter.format(pending);
+                if (!e.layerUnlocked(s, l)) yield head + "\n<#FF5C5C>🔒 " + String.join(", ", l.unlock().describe());
+                if (content.altarArmed(p)) yield head + "\n<#FF5C5C><bold>CLICK AGAIN TO CONFIRM</bold>";
+                boolean ready = pending.signum() > 0 && pending.compareTo(l.minimumReward()) >= 0;
+                yield head + "\n" + (ready ? "<#5CFF9D>▶ Click to prestige" : "<#8C93A8>Next core at $" + NumberFormatter.format(e.nextRewardAt(s, l)));
             }
-            case RESEARCH -> e.meets(s, e.content().researchPoints.unlock())
-                    ? "<#B98CFF><bold>RESEARCH LAB</bold>\n<#B98CFF>✎ " + NumberFormatter.format(s.data.balance(Currency.RESEARCH_POINTS))
-                      + " <#5A6072>(+" + NumberFormatter.format(s.researchRate()) + "/s)\n<#5A6072>Click to research"
-                    : "<#B98CFF><bold>RESEARCH LAB</bold>\n<#FF5C5C>🔒 " + String.join(", ", e.content().researchPoints.unlock().describe());
-            case AUTOMATION -> {
-                StringBuilder sb = new StringBuilder("<#4FD8FF><bold>AUTOMATION</bold>");
-                for (var def : e.content().automation.values()) {
-                    boolean un = e.automationUnlocked(s, def.id());
-                    boolean on = un && plugin.automation().enabled(s, def.id());
-                    sb.append('\n').append(!un ? "<#5A6072>🔒 " : on ? "<#5CFF9D>● " : "<#FF5C5C>○ ").append("<#8C93A8>").append(Text.strip(def.name()));
-                }
-                yield sb.append("\n<#5A6072>Click to configure").toString();
+            case REACTOR -> {
+                long now = e.now();
+                String head = "<#FF5C5C><bold>OVERCLOCK REACTOR</bold>\n<#8C93A8>x" + NumberFormatter.format(BigMath.of(e.overclockMultiplier(s))) + " production surge";
+                if (!s.stats().has("unlock.overclock")) yield head + "\n<#5A6072>🔒 Energy Shop: Overclock Core";
+                if (now < s.data.overclockUntil()) yield head + "\n<#5CFF9D><bold>ACTIVE</bold> <white>" + NumberFormatter.duration((s.data.overclockUntil() - now) / 1000);
+                if (now < s.data.overclockReadyAt()) yield head + "\n<#8C93A8>Recharging " + Holo.bar(1 - (s.data.overclockReadyAt() - now)
+                        / (double) Math.max(1, e.content().settings.overclockCooldownSec() * 1000), 12);
+                yield head + "\n<#5CFF9D>▶ READY — click to ignite";
             }
         };
     }
 
     private String boardText(Player p, PlayerSession s) {
         GameEngine e = plugin.engine();
-        StringBuilder sb = new StringBuilder("<gradient:#4FD8FF:#B98CFF><bold>").append(p.getName().toUpperCase()).append("'S EMPIRE</bold></gradient>\n");
-        sb.append("<#8C93A8>Cash <#5CFF9D>$").append(NumberFormatter.format(s.data.cash()))
-                .append("   <#8C93A8>Income <#5CFF9D>$").append(NumberFormatter.format(s.income())).append("/s\n");
-        sb.append("<#8C93A8>Multiplier <white>").append(NumberFormatter.multiplier(s.globalMultiplier()))
-                .append("   <#8C93A8>Generators <white>").append(NumberFormatter.format(s.data.totalOwned()));
-        for (Currency c : new Currency[]{Currency.ENERGY_CORES, Currency.QUANTUM_SHARDS, Currency.COSMIC_ESSENCE})
-            if (s.data.balance(c).signum() > 0) sb.append("\n<#8C93A8>").append(c.display).append(' ').append(c.color).append(c.symbol).append(NumberFormatter.format(s.data.balance(c)));
-        // next goal: first locked generator or next layer
+        StringBuilder sb = new StringBuilder("<gradient:#4FD8FF:#B98CFF><bold>").append(p.getName().toUpperCase()).append("'S EMPIRE</bold></gradient>");
+        if (!s.data.title().isEmpty()) sb.append(" <#FFD45C>[").append(Text.escape(s.data.title())).append("]");
+        sb.append("\n<#8C93A8>Cash <#5CFF9D>$").append(NumberFormatter.format(s.data.cash()))
+                .append("    <#8C93A8>Income <#5CFF9D>$").append(NumberFormatter.format(s.income())).append("/s\n")
+                .append("<#8C93A8>Multiplier <white>").append(NumberFormatter.multiplier(s.globalMultiplier()))
+                .append("    <#8C93A8>Generators <white>").append(NumberFormatter.format(s.data.totalOwned()));
+        StringBuilder cur = new StringBuilder();
+        for (Currency c : new Currency[]{Currency.ENERGY_CORES, Currency.RESEARCH_POINTS, Currency.QUANTUM_SHARDS, Currency.COSMIC_ESSENCE})
+            if (s.data.balance(c).signum() > 0) cur.append("   ").append(c.color).append(c.symbol).append(' ').append(NumberFormatter.format(s.data.balance(c)));
+        if (!cur.isEmpty()) sb.append('\n').append(cur.toString().trim());
         String goal = null;
-        for (GeneratorDef g : e.content().generators) if (!e.generatorUnlocked(s, g)) { goal = "Unlock " + Text.strip(g.name()) + ": " + String.join(", ", g.unlock().describe()); break; }
+        for (GeneratorDef g : e.content().generators) if (!e.generatorUnlocked(s, g)) { goal = Text.strip(g.name()) + " — " + String.join(", ", g.unlock().describe()); break; }
         LayerDef l = e.content().layers.getFirst();
-        if (goal == null && !e.layerUnlocked(s, l)) goal = "Unlock " + l.name() + ": " + String.join(", ", l.unlock().describe());
-        if (goal != null) sb.append("\n<#FFD45C>Next goal: <white>").append(goal);
-        sb.append("\n<#5A6072>Buy mode: <white>").append(modeLabel(s));
+        if (goal == null && !e.layerUnlocked(s, l)) goal = l.name() + " — " + String.join(", ", l.unlock().describe());
+        if (goal != null) sb.append("\n<#FFD45C>Next goal <white>").append(goal);
+        if (e.eventMultiplier().compareTo(BigDecimal.ONE) > 0)
+            sb.append("\n<gradient:#FFD45C:#FF6BE6>EVENT x").append(NumberFormatter.format(e.eventMultiplier())).append("</gradient> <#8C93A8>")
+                    .append(NumberFormatter.duration(e.eventRemainingMs() / 1000));
+        sb.append("\n<#5A6072>Machines: right-click buy · left-click x1 · sneak+right-click change amount (").append(s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode).append(")");
         return sb.toString();
     }
 
     public void updateLeaderboard() {
         if (leaderboard == null || !leaderboard.isValid()) return;
-        StringBuilder sb = new StringBuilder("<#FFD45C><bold>TOP EARNERS</bold>");
+        var cats = LeaderboardService.Category.values();
+        var c = cats[leaderboardCategory++ % cats.length];
+        StringBuilder sb = new StringBuilder("<#FFD45C><bold>TOP ").append(c.display.toUpperCase()).append("</bold>");
         int rank = 1;
-        for (LeaderboardService.Entry en : plugin.leaderboards().top(LeaderboardService.Category.LIFETIME)) {
+        for (LeaderboardService.Entry en : plugin.leaderboards().top(c)) {
             if (rank > 10) break;
-            String c = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#C7C7C7>" : rank == 3 ? "<#FF9D5C>" : "<#8C93A8>";
-            sb.append('\n').append(c).append('#').append(rank++).append(" <white>").append(Text.escape(en.name())).append(" <#5A6072>").append(en.display());
+            String col = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#C7C7C7>" : rank == 3 ? "<#FF9D5C>" : "<#8C93A8>";
+            sb.append('\n').append(col).append('#').append(rank++).append(" <white>").append(Text.escape(en.name())).append(" <#5A6072>").append(en.display());
         }
         if (rank == 1) sb.append("\n<#8C93A8>No entries yet");
-        setText(leaderboard, sb.toString());
+        Holo.set(leaderboard, sb.toString());
+    }
+
+    /** Called every 40 ticks: advances all spinning parts (clients interpolate smoothly). */
+    public void animate() {
+        for (Display d : spinners) Holo.spin(d, 60);
+        for (Display d : counterSpinners) Holo.spin(d, -45);
+        machines.forEach(MachineModel::animate);
     }
 
     // ================================================================== clicks
 
-    /** Returns true if the entity belongs to the hub and the click was handled. */
+    /** Returns true if the entity belongs to the hub (the click is then consumed). */
     public boolean click(Player p, Entity target, boolean left) {
-        Object t = targets.get(target.getUniqueId());
-        if (t == null) return false;
+        if (!enabled()) return false;
+        for (Terminal t : terminals) {
+            if (t.click(p, target, left)) { update(p); return true; }
+        }
         PlayerSession s = plugin.players().get(p);
+        String genId = genHitboxes.get(target.getUniqueId());
+        Station st = stationHitboxes.get(target.getUniqueId());
+        if (genId == null && st == null) return isHubEntity(target);
         if (s == null) return true;
-        if (t instanceof String genId) {
+        if (genId != null) {
             if (!left && p.isSneaking()) {
                 String[] modes = {"1", "10", "100", "max"};
                 int idx = java.util.Arrays.asList(modes).indexOf(s.buyMode);
@@ -430,48 +486,26 @@ public final class HubService {
                     String m = modes[(idx + k) % modes.length];
                     if (plugin.engine().bulkUnlocked(s, m)) { s.buyMode = m; break; }
                 }
-                p.sendActionBar(Text.mm("<#8C93A8>Buy mode: <white><bold>" + modeLabel(s)));
+                p.sendActionBar(Text.mm("<#8C93A8>Buy amount: <white><bold>" + (s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode)));
                 plugin.actions().sound(p, "minecraft:ui.button.click");
-            } else {
-                plugin.actions().buyGenerator(p, genId, left ? "1" : s.buyMode);
-            }
-        } else if (t instanceof Station st) {
+            } else plugin.actions().buyGenerator(p, genId, left ? "1" : s.buyMode);
+        } else {
             switch (st) {
-                case COLLECTOR -> plugin.actions().collect(p);
-                case UPGRADES -> new UpgradeTreeMenu(plugin, p, "upgrades", null, "production").open();
-                case RESEARCH -> {
-                    if (plugin.engine().meets(s, plugin.engine().content().researchPoints.unlock())) new ResearchMenu(plugin, p).open();
-                    else plugin.actions().error(p, "locked");
+                case COLLECTOR -> {
+                    plugin.actions().collect(p);
+                    p.spawnParticle(Particle.HAPPY_VILLAGER, station(st).add(0, 1.5, 0), 15, 0.5, 0.6, 0.5, 0);
                 }
-                case AUTOMATION -> new AutomationMenu(plugin, p).open();
-                case PRESTIGE -> prestigeClick(p, s);
+                case ALTAR -> content.altarClick(p, s);
+                case REACTOR -> plugin.actions().overclock(p);
             }
         }
-        update(p, false);
+        update(p);
         return true;
     }
 
-    private void prestigeClick(Player p, PlayerSession s) {
-        GameEngine e = plugin.engine();
-        if (p.isSneaking()) { new LayersMenu(plugin, p).open(); return; }
-        LayerDef l = e.content().layers.getFirst();
-        BigDecimal pending = e.pendingReward(s, l);
-        if (!e.layerUnlocked(s, l) || pending.signum() <= 0 || pending.compareTo(l.minimumReward()) < 0) {
-            plugin.actions().error(p, "reset-not-ready", "layer", l.name());
-            return;
-        }
-        long armedUntil = prestigeArmed.getOrDefault(p.getUniqueId(), 0L);
-        if (armedUntil > e.now()) {
-            prestigeArmed.remove(p.getUniqueId());
-            plugin.actions().reset(p, l.id(), false);
-        } else {
-            prestigeArmed.put(p.getUniqueId(), e.now() + 5000);
-            p.sendActionBar(Text.mm("<#FF5C5C>Click again within 5s to " + l.name() + " for <#4FD8FF>+" + NumberFormatter.format(pending) + " cores"));
-            plugin.actions().sound(p, "minecraft:block.beacon.activate");
-        }
-    }
-
     public boolean isHubEntity(Entity e) {
-        return targets.containsKey(e.getUniqueId()) || shared.contains(e);
+        if (genHitboxes.containsKey(e.getUniqueId()) || stationHitboxes.containsKey(e.getUniqueId()) || shared.contains(e)) return true;
+        for (Terminal t : terminals) if (t.owns(e)) return true;
+        return false;
     }
 }

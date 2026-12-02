@@ -111,3 +111,10 @@ com.infinite
 ## Tests
 
 `./gradlew test` runs 46 tests: big-number math and formatting, generator pricing and bulk/max buying (exact boundaries, 1e300 budgets), production and milestones, the upgrade cost modes, the prestige/ascension/singularity rewards and what each resets or keeps, quantum retention and keep flags, the cosmic cascade, offline caps / single claim / tampered rates / clock skew, overclock, achievements, automation decisions, JSON serialization (including corrupt data), SQLite persistence and migrations, validation of the shipped YAML, and a 6-hour simulated playthrough.
+
+### Hub (no menus)
+Everything is played in the shared void hub, built from block-display machines:
+- **Generator machines** (10 pads) assemble tier by tier as you level them, per player. Right-click buy, left-click buy 1, sneak+right-click change amount.
+- **Collector**, **Prestige Altar** (click twice to confirm) and **Overclock Reactor** stations.
+- **Wall terminals**: Upgrades, Research Lab, Ascension Core, Control Room (automation, achievements, stats, cosmos, settings). Click rows; footer buttons switch pages/tabs.
+- Personal empire board on the back wall, cycling leaderboard near spawn.

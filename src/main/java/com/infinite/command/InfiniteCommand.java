@@ -2,15 +2,6 @@ package com.infinite.command;
 
 import com.infinite.Infinite;
 import com.infinite.engine.PlayerSession;
-import com.infinite.gui.AchievementsMenu;
-import com.infinite.gui.AutomationMenu;
-import com.infinite.gui.GeneratorsMenu;
-import com.infinite.gui.LayersMenu;
-import com.infinite.gui.LeaderboardMenu;
-import com.infinite.gui.MainMenu;
-import com.infinite.gui.ResearchMenu;
-import com.infinite.gui.StatsMenu;
-import com.infinite.gui.UpgradeTreeMenu;
 import com.infinite.model.Currency;
 import com.infinite.util.BigMath;
 import com.infinite.util.NumberFormatter;
@@ -35,8 +26,7 @@ import java.util.UUID;
 public final class InfiniteCommand implements BasicCommand {
     public static final String PERM_PLAY = "infinite.play";
     public static final String PERM_ADMIN = "infinite.admin";
-    private static final List<String> PLAYER_SUBS = List.of("menu", "generators", "upgrades", "prestige", "research", "automation",
-            "stats", "achievements", "leaderboard", "collect", "overclock", "hud", "help");
+    private static final List<String> PLAYER_SUBS = List.of("hub", "collect", "overclock", "hud", "help");
     private static final List<String> ADMIN_SUBS = List.of("give", "set", "reload", "reset", "debug", "event", "selftest");
 
     private final Infinite plugin;
@@ -52,7 +42,7 @@ public final class InfiniteCommand implements BasicCommand {
     @Override
     public void execute(CommandSourceStack stack, String[] args) {
         CommandSender sender = stack.getSender();
-        String sub = args.length == 0 ? "menu" : args[0].toLowerCase(Locale.ROOT);
+        String sub = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("admin")) { admin(sender, Arrays.copyOfRange(args, 1, args.length)); return; }
         if (sub.equals("help")) {
             plugin.engine().content().messages.list("help").forEach(l -> sender.sendMessage(Text.mm(l)));
@@ -62,19 +52,7 @@ public final class InfiniteCommand implements BasicCommand {
         if (!(sender instanceof Player p)) { msg(sender, "player-only"); return; }
         if (plugin.players().get(p) == null) { msg(p, "not-loaded"); return; }
         switch (sub) {
-            case "menu" -> new MainMenu(plugin, p).open();
-            case "generators", "gens" -> new GeneratorsMenu(plugin, p).open();
-            case "upgrades" -> new UpgradeTreeMenu(plugin, p, "upgrades", null, "production").open();
-            case "prestige", "layers" -> new LayersMenu(plugin, p).open();
-            case "research" -> {
-                PlayerSession s = plugin.players().get(p);
-                if (plugin.engine().meets(s, plugin.engine().content().researchPoints.unlock())) new ResearchMenu(plugin, p).open();
-                else msg(p, "locked");
-            }
-            case "automation" -> new AutomationMenu(plugin, p).open();
-            case "stats" -> new StatsMenu(plugin, p).open();
-            case "achievements" -> new AchievementsMenu(plugin, p).open();
-            case "leaderboard", "leaderboards", "top" -> new LeaderboardMenu(plugin, p).open();
+            case "hub", "spawn" -> { if (plugin.hub().enabled()) p.teleport(plugin.hub().spawn()); }
             case "collect" -> plugin.actions().collect(p);
             case "overclock" -> plugin.actions().overclock(p);
             case "hud" -> plugin.hud().toggle(p);
@@ -163,7 +141,6 @@ public final class InfiniteCommand implements BasicCommand {
         resetTarget.remove(senderKey);
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
-            if (online.getOpenInventory().getTopInventory().getHolder(false) instanceof com.infinite.gui.Menu) online.closeInventory();
             plugin.players().replaceWithFresh(online);
             plugin.hud().remove(online.getUniqueId(), online);
             plugin.hud().create(online);

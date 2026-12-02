@@ -6,9 +6,7 @@ import com.infinite.data.DataExecutor;
 import com.infinite.data.Database;
 import com.infinite.engine.GameEngine;
 import com.infinite.engine.PlayerSession;
-import com.infinite.gui.Menu;
 import com.infinite.hud.HudService;
-import com.infinite.listener.MenuListener;
 import com.infinite.listener.PlayerListener;
 import com.infinite.model.AchievementDef;
 import com.infinite.service.ActionService;
@@ -98,11 +96,10 @@ public final class Infinite extends JavaPlugin {
 
         playerListener = new PlayerListener(this);
         getServer().getPluginManager().registerEvents(playerListener, this);
-        getServer().getPluginManager().registerEvents(new MenuListener(), this);
 
         InfiniteCommand cmd = new InfiniteCommand(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register("infinite", "Open the INFINITE menu", List.of("inf"), cmd));
+                event.registrar().register("infinite", "INFINITE commands", List.of("inf"), cmd));
 
         startTasks();
         // players already online (e.g. /reload): load synchronously-safe via async then attach
@@ -115,7 +112,6 @@ public final class Infinite extends JavaPlugin {
                         players.attach(p);
                         engine.computeOffline(players.get(p));
                         hud.create(p);
-                        playerListener.giveMenuItem(p);
                         if (hub.enabled()) { p.teleport(hub.spawn()); hub.addPlayer(p); }
                     }
                 });
@@ -130,9 +126,6 @@ public final class Infinite extends JavaPlugin {
         tasks.clear();
         if (hud != null) hud.clear();
         if (hub != null) hub.disable();
-        for (Player p : getServer().getOnlinePlayers()) {
-            if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu) p.closeInventory();
-        }
         if (players != null) players.shutdown();
         if (executor != null) executor.close();
         if (database != null) database.close();
@@ -228,8 +221,8 @@ public final class Infinite extends JavaPlugin {
         tasks.add(getServer().getScheduler().runTaskTimer(this, () -> { leaderboards.refresh(); hub.updateLeaderboard(); }, 100L, lbTicks));
         // client-side machines can be lost on chunk resend; resend everyone's every 15s
         tasks.add(getServer().getScheduler().runTaskTimer(this, () -> {
-            for (Player p : getServer().getOnlinePlayers()) hub.update(p, true);
-        }, 300L, 300L));
+            hub.animate();
+        }, 40L, 40L));
     }
 
     /** The single game loop: production, automation, achievements, HUD, live menus, autosave. */
@@ -260,8 +253,7 @@ public final class Infinite extends JavaPlugin {
                     actions.send(p, "storage-full");
                 }
                 if (hudDue) hud.update(p, false);
-                if (hudDue) hub.update(p, false);
-                if (hudDue && p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu m && m.live()) m.redraw();
+                if (hudDue) hub.update(p);
             } catch (Exception e) {
                 getLogger().log(Level.SEVERE, "Error ticking " + p.getName(), e);
             }

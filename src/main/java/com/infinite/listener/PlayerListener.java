@@ -3,8 +3,6 @@ package com.infinite.listener;
 import com.infinite.Infinite;
 import com.infinite.engine.GameEngine;
 import com.infinite.engine.PlayerSession;
-import com.infinite.gui.ItemBuilder;
-import com.infinite.gui.MainMenu;
 import com.infinite.util.NumberFormatter;
 import com.infinite.util.Text;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -68,7 +66,6 @@ public final class PlayerListener implements Listener {
             }, 40L);
         }
         plugin.hud().create(p);
-        giveMenuItem(p);
         if (plugin.hub().enabled()) plugin.hub().addPlayer(p);
     }
 
@@ -78,57 +75,6 @@ public final class PlayerListener implements Listener {
         plugin.hub().removePlayer(e.getPlayer());
         plugin.players().detach(e.getPlayer());
         plugin.players().discardPreload(e.getPlayer().getUniqueId());
-    }
-
-    // ------------------------------------------------------------------ menu item
-
-    public void giveMenuItem(Player p) {
-        var cfg = plugin.getConfig();
-        if (!cfg.getBoolean("menu-item.enabled", true)) return;
-        int slot = Math.max(0, Math.min(8, cfg.getInt("menu-item.slot", 8)));
-        for (ItemStack it : p.getInventory().getContents()) if (isMenuItem(it)) it.setAmount(0);
-        ItemStack item = ItemBuilder.of(cfg.getString("menu-item.material", "NETHER_STAR")).name(cfg.getString("menu-item.name", "INFINITE")).build();
-        item.editPersistentDataContainer(pdc -> pdc.set(menuKey, PersistentDataType.BYTE, (byte) 1));
-        p.getInventory().setItem(slot, item);
-    }
-
-    public boolean isMenuItem(ItemStack it) {
-        return it != null && !it.isEmpty() && it.getPersistentDataContainer().has(menuKey, PersistentDataType.BYTE);
-    }
-
-    @EventHandler
-    public void onInteract(PlayerInteractEvent e) {
-        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
-        if (!isMenuItem(e.getItem())) return;
-        e.setCancelled(true);
-        if (plugin.players().get(e.getPlayer()) != null) new MainMenu(plugin, e.getPlayer()).open();
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onDrop(PlayerDropItemEvent e) {
-        if (isMenuItem(e.getItemDrop().getItemStack())) e.setCancelled(true);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onSwap(PlayerSwapHandItemsEvent e) {
-        if (isMenuItem(e.getMainHandItem()) || isMenuItem(e.getOffHandItem())) e.setCancelled(true);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onInventoryClick(InventoryClickEvent e) {
-        if (isMenuItem(e.getCurrentItem()) || isMenuItem(e.getCursor())) { e.setCancelled(true); return; }
-        if (e.getHotbarButton() >= 0 && e.getWhoClicked() instanceof Player p
-                && isMenuItem(p.getInventory().getItem(e.getHotbarButton()))) e.setCancelled(true);
-    }
-
-    @EventHandler
-    public void onDeath(PlayerDeathEvent e) {
-        e.getDrops().removeIf(this::isMenuItem);
-    }
-
-    @EventHandler
-    public void onRespawn(org.bukkit.event.player.PlayerRespawnEvent e) {
-        plugin.getServer().getScheduler().runTask(plugin, () -> giveMenuItem(e.getPlayer()));
     }
 
     // ------------------------------------------------------------------ chat title
