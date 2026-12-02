@@ -328,13 +328,18 @@ public final class Tutorial {
             p.addPassenger(a);
             arrows.put(p.getUniqueId(), a);
         }
-        float theta = (float) Math.atan2(-dir.getZ(), dir.getX());
+        // FIXED item transform turns items 180° (like an item frame), which mirrors the sprite: add π back.
+        // tutorial.arrow-yaw-offset (degrees) in config.yml allows fine-tuning in game without a rebuild.
+        float theta = (float) (Math.atan2(-dir.getZ(), dir.getX()) + Math.PI
+                + Math.toRadians(plugin.getConfig().getDouble("tutorial.arrow-yaw-offset", 0)));
         Quaternionf rot = new Quaternionf().rotateY(theta).rotateX((float) -Math.PI / 2).rotateZ((float) -Math.PI / 4);
         // offset from the mount point (top of the head) to chest height, 1.8 blocks toward the target
         Vector3f off = new Vector3f((float) dir.getX() * 1.8f, -0.85f, (float) dir.getZ() * 1.8f);
         // A passenger display is drawn in its vehicle's frame (it turns with the player's body), so convert
         // the world-space offset and rotation into that frame, or the arrow ends up pointing backwards.
-        Quaternionf toLocal = new Quaternionf().rotateY((float) Math.toRadians(p.getBodyYaw()));
+        // tutorial.arrow-follow-body: set to false if the arrow drifts when you turn (client not rotating passengers)
+        boolean follow = plugin.getConfig().getBoolean("tutorial.arrow-follow-body", true);
+        Quaternionf toLocal = new Quaternionf().rotateY(follow ? (float) Math.toRadians(p.getBodyYaw()) : 0f);
         toLocal.transform(off);
         Quaternionf localRot = new Quaternionf(toLocal).mul(rot);
         a.setInterpolationDelay(0);

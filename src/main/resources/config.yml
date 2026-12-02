@@ -97,3 +97,9 @@ gui:
   error-sound: 'minecraft:block.note_block.bass'
   filler: BLACK_STAINED_GLASS_PANE
   accent: CYAN_STAINED_GLASS_PANE
+
+tutorial:
+  # Fine-tune the floating tutorial arrow if it doesn't point at its target (degrees, e.g. 180 or 90).
+  arrow-yaw-offset: 0
+  # The arrow rides the player and turns with their body. Set false if it spins the wrong way when you turn.
+  arrow-follow-body: true
