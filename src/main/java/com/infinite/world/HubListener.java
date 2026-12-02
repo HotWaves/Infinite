@@ -43,14 +43,36 @@ public final class HubListener implements Listener {
         }
     }
 
+    // ---- building is reserved to operators, in every world
+
     @EventHandler(ignoreCancelled = true)
     public void onBreak(BlockBreakEvent e) {
-        if (inHub(e.getPlayer()) && !builder(e.getPlayer())) e.setCancelled(true);
+        if (!e.getPlayer().isOp()) e.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent e) {
-        if (inHub(e.getPlayer()) && !builder(e.getPlayer())) e.setCancelled(true);
+        if (!e.getPlayer().isOp()) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketEmpty(org.bukkit.event.player.PlayerBucketEmptyEvent e) {
+        if (!e.getPlayer().isOp()) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketFill(org.bukkit.event.player.PlayerBucketFillEvent e) {
+        if (!e.getPlayer().isOp()) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onHangingBreak(org.bukkit.event.hanging.HangingBreakByEntityEvent e) {
+        if (e.getRemover() instanceof Player p && !p.isOp()) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onHangingPlace(org.bukkit.event.hanging.HangingPlaceEvent e) {
+        if (e.getPlayer() != null && !e.getPlayer().isOp()) e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOW)
