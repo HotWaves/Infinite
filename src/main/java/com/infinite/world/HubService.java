@@ -465,6 +465,10 @@ public final class HubService {
             if (prev != null && prev.contains(MachineModel.Part.BLUEPRINT) && now.contains(MachineModel.Part.BASE)) {
                 state.set(i, now);
                 buildAnimation(p, i, now);
+            } else if (prev != null && !now.equals(prev) && prev.contains(MachineModel.Part.BASE) && now.contains(MachineModel.Part.BASE)
+                    && !building.contains(p.getUniqueId() + ":" + i) && now.stream().mapToInt(Enum::ordinal).max().orElse(0) > prev.stream().mapToInt(Enum::ordinal).max().orElse(0)) {
+                state.set(i, now);
+                tierAnimation(p, i, prev, now);
             } else if (!now.equals(prev) && !building.contains(p.getUniqueId() + ":" + i)) {
                 if (prev != null && !prev.contains(MachineModel.Part.LOCKED) && !now.contains(MachineModel.Part.LOCKED))
                     p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
@@ -729,16 +733,68 @@ public final class HubService {
      */
     private void buildAnimation(Player p, int i, Set<MachineModel.Part> now) {
         MachineModel m = machines.get(i);
+        List<BlockDisplay> add = new ArrayList<>();
+        for (MachineModel.Part part : now) if (part != MachineModel.Part.BLUEPRINT) add.addAll(m.parts(part));
+        construct(p, i, List.of(), add, m.parts(MachineModel.Part.BLUEPRINT), "Constructing", "ONLINE!", 190);
+    }
+
+    /** Tier-up: the old tier takes itself apart (top-down), then the new tier is built like a blueprint. */
+    private void tierAnimation(Player p, int i, Set<MachineModel.Part> prev, Set<MachineModel.Part> now) {
+        MachineModel m = machines.get(i);
+        List<BlockDisplay> remove = new ArrayList<>(), add = new ArrayList<>();
+        for (MachineModel.Part part : prev) if (!now.contains(part)) remove.addAll(m.parts(part));
+        for (MachineModel.Part part : now) if (!prev.contains(part)) add.addAll(m.parts(part));
+        int tier = now.contains(MachineModel.Part.TIER4) ? 4 : now.contains(MachineModel.Part.TIER3) ? 3 : 2;
+        construct(p, i, remove, add, List.of(), "Upgrading to Tier " + tier, "TIER " + tier + "!", 140);
+    }
+
+    private void construct(Player p, int i, List<BlockDisplay> removeList, List<BlockDisplay> addList, List<BlockDisplay> fadeOut,
+                           String verb, String finaleWord, long buildTicks) {
+        MachineModel m = machines.get(i);
         String key = p.getUniqueId() + ":" + i;
         building.add(key);
-        List<BlockDisplay> pieces = new ArrayList<>();
-        for (MachineModel.Part part : now) if (part != MachineModel.Part.BLUEPRINT) pieces.addAll(m.parts(part));
+        List<BlockDisplay> pieces = new ArrayList<>(addList);
         pieces.sort(java.util.Comparator.comparingDouble(d -> d.getTransformation().getTranslation().y()));
+        List<BlockDisplay> old = new ArrayList<>(removeList);
+        old.sort(java.util.Comparator.comparingDouble(d -> -d.getTransformation().getTranslation().y()));
         Location pad = pad(i);
         String gname = Text.strip(plugin.engine().content().generators.get(i).name());
         Material accent = ACCENTS[i % ACCENTS.length];
         int n = Math.max(1, pieces.size());
-        final long total = 190;
+        final long total = buildTicks;
+        final long lead = old.isEmpty() ? 0 : 40;   // time spent dismantling the old tier first
+        // dismantle: each old part lifts off, spins and shrinks away (top first)
+        for (int k = 0; k < old.size(); k++) {
+            BlockDisplay real = old.get(k);
+            long delay = (long) k * 36 / Math.max(1, old.size());
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline() || !real.isValid()) return;
+                org.bukkit.util.Transformation fin = real.getTransformation();
+                var tr = fin.getTranslation(); var sc = fin.getScale();
+                org.joml.Vector3f centre = new org.joml.Vector3f(tr).add(sc.x() / 2f, sc.y() / 2f, sc.z() / 2f);
+                BlockDisplay ghost = world.spawn(real.getLocation(), BlockDisplay.class, d -> {
+                    d.setBlock(real.getBlock());
+                    d.setPersistent(false);
+                    d.setVisibleByDefault(false);
+                    d.setBrightness(new Display.Brightness(15, 15));
+                    d.setTransformation(fin);
+                });
+                p.showEntity(plugin, ghost);
+                p.hideEntity(plugin, real);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!ghost.isValid()) return;
+                    ghost.setInterpolationDelay(0);
+                    ghost.setInterpolationDuration(7);
+                    ghost.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(centre).add(0, 1.4f, 0),
+                            new org.joml.Quaternionf().rotateY((float) Math.PI), new org.joml.Vector3f(0.001f), new org.joml.Quaternionf()));
+                }, 1L);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    ghost.remove();
+                    if (p.isOnline()) p.spawnParticle(Particle.END_ROD, pad.clone().add(centre.x(), centre.y() + 1.4, centre.z()), 2, 0.05, 0.05, 0.05, 0.02);
+                }, 9L);
+                p.playSound(pad, org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_STEP, 0.4f, 1.8f - 0.8f * delay / 40f);
+            }, delay);
+        }
 
         // scan plane that rises with the build
         BlockDisplay scan = world.spawn(pad, BlockDisplay.class, d -> {
@@ -753,7 +809,7 @@ public final class HubService {
         p.showEntity(plugin, scan);
         p.playSound(pad, org.bukkit.Sound.BLOCK_BEACON_POWER_SELECT, 0.7f, 0.7f);
         // blueprint flicker
-        for (int f = 0; f < 4; f++) {
+        for (int f = 0; f < (fadeOut.isEmpty() ? 0 : 4); f++) {
             final boolean on = f % 2 == 1;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!p.isOnline()) return;
@@ -763,7 +819,7 @@ public final class HubService {
 
         for (int k = 0; k < pieces.size(); k++) {
             BlockDisplay real = pieces.get(k);
-            long delay = 10 + (long) k * total / n;
+            long delay = lead + 10 + (long) k * total / n;
             float pitch = 0.6f + 1.3f * k / n;
             int idx = k;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -804,7 +860,7 @@ public final class HubService {
                         scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.6f, tr.y() + sc.y(), -1.6f), new org.joml.Quaternionf(), new org.joml.Vector3f(3.2f, 0.02f, 3.2f), new org.joml.Quaternionf()));
                     }
                     int pct = (int) Math.round(100.0 * (idx + 1) / n);
-                    p.sendActionBar(Text.mm("<#7FD4FF>Constructing <white>" + Text.escape(gname) + " " + Holo.bar(pct / 100.0, 20) + " <white>" + pct + "%"));
+                    p.sendActionBar(Text.mm("<#7FD4FF>" + verb + " <white>" + Text.escape(gname) + " " + Holo.bar(pct / 100.0, 20) + " <white>" + pct + "%"));
                 }, 8L);
             }, delay);
         }
@@ -816,8 +872,8 @@ public final class HubService {
                 scan.setInterpolationDuration(8);
                 scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-3f, 0.05f, -3f), new org.joml.Quaternionf(), new org.joml.Vector3f(6f, 0.001f, 6f), new org.joml.Quaternionf()));
             }
-            // blueprint dissolves edge by edge
-            List<BlockDisplay> bp = m.parts(MachineModel.Part.BLUEPRINT);
+            // blueprint (first build only) dissolves edge by edge
+            List<BlockDisplay> bp = fadeOut;
             for (int k = 0; k < bp.size(); k++) {
                 BlockDisplay d = bp.get(k);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -827,14 +883,80 @@ public final class HubService {
                     p.spawnParticle(Particle.END_ROD, pad.clone().add(t.x(), t.y() + 0.1, t.z()), 2, 0.05, 0.05, 0.05, 0.01);
                 }, k);
             }
-        }, total + 20);
+        }, lead + total + 20);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             scan.remove();
             building.remove(key);
             if (!p.isOnline()) return;
-            MachineFx.tierUp(plugin, p, pad, accent, "<#7FE8B6><bold>" + Text.escape(gname.toUpperCase(java.util.Locale.ROOT)) + " ONLINE!");
-            p.sendActionBar(Text.mm("<#7FE8B6><bold>✔ " + Text.escape(gname) + " is online"));
-        }, total + 32);
+            MachineFx.tierUp(plugin, p, pad, accent, "<#7FE8B6><bold>" + Text.escape(gname.toUpperCase(java.util.Locale.ROOT)) + " " + finaleWord);
+            p.sendActionBar(Text.mm("<#7FE8B6><bold>✔ " + Text.escape(gname) + " " + (fadeOut.isEmpty() ? "upgraded" : "is online")));
+        }, lead + total + 32);
+    }
+
+    /**
+     * Reset cinematic (~3 s, only the resetting player sees it): the screen darkens, energy spirals inward
+     * while every machine is dismantled in a puff, then a flash, a shockwave in the layer's colour, a big
+     * title with the reward and a fountain of sparks.
+     */
+    public void resetAnimation(Player p, LayerDef l, String reward) {
+        if (!enabled() || !p.getWorld().equals(world)) return;
+        Material glass = switch (l.id()) {
+            case "ascension" -> Material.MAGENTA_STAINED_GLASS;
+            case "singularity" -> Material.YELLOW_STAINED_GLASS;
+            default -> Material.LIGHT_BLUE_STAINED_GLASS;
+        };
+        org.bukkit.Color col = org.bukkit.Color.fromRGB(Integer.parseInt(l.color().replaceAll("[^0-9A-Fa-f]", "").substring(0, 6), 16));
+        Particle.DustOptions dust = new Particle.DustOptions(col, 1.4f);
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS, 50, 0, false, false, false));
+        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_BEACON_DEACTIVATE, 1f, 0.6f);
+        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 0.35f, 1.4f);
+        // implosion: rings of particles closing in on the player
+        for (int k = 0; k < 15; k++) {
+            final double r = 4.0 - k * 0.24;
+            final double yOff = 0.2 + k * 0.08;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline()) return;
+                Location c = p.getLocation();
+                for (int a = 0; a < 24; a++) {
+                    double ang = Math.toRadians(a * 15 + r * 40);
+                    Location at = c.clone().add(Math.cos(ang) * r, yOff + Math.sin(ang * 3) * 0.2, Math.sin(ang) * r);
+                    p.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, dust);
+                    if (a % 4 == 0) p.spawnParticle(Particle.REVERSE_PORTAL, at, 1, 0, 0, 0, 0);
+                }
+            }, k * 2L);
+        }
+        // machines are dismantled one after another
+        for (int i = 0; i < machines.size(); i++) {
+            Location pad = pad(i);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline()) return;
+                p.spawnParticle(Particle.CLOUD, pad.clone().add(0, 1.2, 0), 25, 0.8, 0.8, 0.8, 0.02);
+                p.spawnParticle(Particle.DUST, pad.clone().add(0, 1.5, 0), 20, 0.7, 1, 0.7, 0, dust);
+                p.playSound(pad, org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.5f, 0.8f);
+            }, 4L + i * 2L);
+        }
+        // flash + shockwave + title
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            Location c = p.getLocation();
+            try { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1, 0, 0, 0, 0, org.bukkit.Color.WHITE); }
+            catch (IllegalArgumentException ignored) { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1); }
+            p.spawnParticle(Particle.FIREWORK, c.clone().add(0, 1, 0), 120, 0.3, 0.3, 0.3, 0.35);
+            p.spawnParticle(Particle.END_ROD, c.clone().add(0, 1, 0), 60, 0.2, 0.2, 0.2, 0.25);
+            MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), glass, 0.5f, 16f, 16);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), Material.WHITE_STAINED_GLASS, 0.5f, 11f, 14), 4);
+            p.showTitle(net.kyori.adventure.title.Title.title(
+                    Text.mm(l.color() + "<bold>" + l.name().toUpperCase(java.util.Locale.ROOT)),
+                    Text.mm("<white>+" + reward + " " + l.currency().color + l.currency().display),
+                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(150), java.time.Duration.ofMillis(2600), java.time.Duration.ofMillis(900))));
+            p.playSound(c, org.bukkit.Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.4f);
+            p.playSound(c, org.bukkit.Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.2f);
+            p.playSound(c, org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1f);
+        }, 32L);
+        // fountain of sparks while the title is up
+        for (int k = 0; k < 10; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) p.spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1.5, 0), 12, 0.3, 0.6, 0.3, 0.5);
+        }, 36L + k * 3L);
     }
 
     /** Rounds to 2 significant digits so checkpoints read as $1.2K, $45M, not $1,237.6. */
@@ -999,8 +1121,10 @@ public final class HubService {
                     Material accent = ACCENTS[i % ACCENTS.length];
                     long after = s.data.owned(genId);
                     if (after > before) {
-                        if (before == 0 || g.level(after) > lvlBefore)
-                            MachineFx.tierUp(plugin, p, pad, accent, before == 0 ? "<#5CFF9D><bold>ONLINE!" : "<#FFD45C><bold>LEVEL " + g.level(after) + "!");
+                        // first build and model tier changes get their own construction cinematic (see update)
+                        boolean modelChanges = before == 0 || Math.min(4, 1 + g.level(after)) > Math.min(4, 1 + lvlBefore);
+                        if (modelChanges) MachineFx.purchase(plugin, p, pad, accent, "<#5CFF9D>+" + (after - before));
+                        else if (g.level(after) > lvlBefore) MachineFx.tierUp(plugin, p, pad, accent, "<#FFD45C><bold>LEVEL " + g.level(after) + "!");
                         else MachineFx.purchase(plugin, p, pad, accent, "<#5CFF9D>+" + (after - before));
                     } else MachineFx.denied(plugin, p, pad);
                 }
