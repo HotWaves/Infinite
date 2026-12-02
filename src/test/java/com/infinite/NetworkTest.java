@@ -41,13 +41,13 @@ class NetworkTest {
         assertEquals(full * 0.8, f.session.income().doubleValue(), full * 0.003);
         assertEquals(0.5, f.engine.network.setDivert(f.session, 3), 1e-9, "clamped to max");
         f.engine.network.setDivert(f.session, 0.2);
-        // ore/s = 0.2 * 0.05 * 100 basics = 1/s
+        // ore/s = 0.2 * 0.2 * 100 basics = 4/s
         var ore = f.engine.content().extractors.getFirst();
-        assertEquals(1.0, f.engine.network.extractionRate(f.session, ore), 1e-9);
+        assertEquals(4.0, f.engine.network.extractionRate(f.session, ore), 1e-9);
         f.engine.tick(f.session, 5);
-        // smelter converts as it goes: 5 ore made, 0.5 crafts/s * 5s wants 25 ore → limited by supply
+        // smelter converts as it goes: 20 ore made, 0.5 crafts/s * 5s wants 25 ore → limited by supply
         BigDecimal oreLeft = f.data.balance(Currency.ORE), alloy = f.data.balance(Currency.ALLOY);
-        assertEquals(5.0, oreLeft.doubleValue() + alloy.doubleValue() * 10, 1e-6, "ore is conserved into alloy at 10:1");
+        assertEquals(20.0, oreLeft.doubleValue() + alloy.doubleValue() * 10, 1e-6, "ore is conserved into alloy at 10:1");
     }
 
     @Test void smelterConvertsAndRespectsInputs() {
@@ -72,10 +72,10 @@ class NetworkTest {
         f.data.setBalance(Currency.ALLOY, new BigDecimal("30"));
         f.engine.tick(f.session, 4);   // no crystal → nothing
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.COMPONENTS));
-        f.data.setBalance(Currency.CRYSTAL, new BigDecimal("5"));
+        f.data.setBalance(Currency.CRYSTAL, new BigDecimal("4"));
         f.engine.tick(f.session, 40);  // crystal for exactly 1 craft
         assertEquals(0, BigDecimal.ONE.compareTo(f.data.balance(Currency.COMPONENTS)));
-        assertEquals(0, new BigDecimal("27").compareTo(f.data.balance(Currency.ALLOY)));
+        assertEquals(0, new BigDecimal("28").compareTo(f.data.balance(Currency.ALLOY)));
     }
 
     @Test void modesOffAndAuto() {

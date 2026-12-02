@@ -22,12 +22,12 @@ extractors:
   ore:
     resource: ORE
     generators: [basic, steam, nuclear]
-    per-generator: 0.05
+    per-generator: 0.2
     stat: network.ore
   crystal:
     resource: CRYSTAL
     generators: [plasma, antimatter, singularity_core, stellar, void, chrono, infinity]
-    per-generator: 0.03
+    per-generator: 0.1
     stat: network.crystal
 
 systems:
@@ -43,7 +43,7 @@ systems:
     name: '<#FFB86B>Assembler'
     description: ['Combines Alloy and Crystal', 'into Components.']
     icon: CRAFTER
-    inputs: {ALLOY: 3, CRYSTAL: 5}
+    inputs: {ALLOY: 2, CRYSTAL: 4}
     outputs: {COMPONENTS: 1}
     speed: 0.25
     unlock: 'gen:plasma >= 1'
@@ -51,9 +51,9 @@ systems:
     name: '<#FFE45C>Cell Fabricator'
     description: ['Builds Energy Cells from', 'Components and Alloy.']
     icon: RESPAWN_ANCHOR
-    inputs: {COMPONENTS: 4, ALLOY: 2}
+    inputs: {COMPONENTS: 2, ALLOY: 2}
     outputs: {ENERGY_CELLS: 1}
-    speed: 0.1
+    speed: 0.25
     unlock: 'prestige_count >= 3'
 
 # Network upgrades (paid in network resources). Stats used by the network:
