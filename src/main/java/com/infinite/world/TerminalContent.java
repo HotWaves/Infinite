@@ -145,9 +145,19 @@ public final class TerminalContent {
 
     public List<Tab> upgradeTabs() {
         return List.of(
-                new Tab("Production", null, (p, s) -> treeRows(s, "upgrades", null, "production")),
-                new Tab("Economy", null, (p, s) -> treeRows(s, "upgrades", null, "economy")),
-                new Tab("Automation", null, (p, s) -> treeRows(s, "upgrades", null, "automation")));
+                new Tab("Production", null, (p, s) -> treeRows(s, "upgrades", null, "production"), s -> allMaxed(s, "production")),
+                new Tab("Economy", null, (p, s) -> treeRows(s, "upgrades", null, "economy"), s -> allMaxed(s, "economy")),
+                new Tab("Automation", null, (p, s) -> treeRows(s, "upgrades", null, "automation"), s -> allMaxed(s, "automation")));
+    }
+
+    private boolean allMaxed(PlayerSession s, String category) {
+        boolean any = false;
+        for (UpgradeDef u : e().content().tree("upgrades")) {
+            if (!category.equalsIgnoreCase(u.category())) continue;
+            any = true;
+            if (u.maxLevel() <= 0 || s.data.level(u.id()) < u.maxLevel()) return false;
+        }
+        return any;
     }
 
     public List<Tab> researchTabs() {

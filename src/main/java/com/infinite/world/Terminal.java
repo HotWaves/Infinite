@@ -38,7 +38,10 @@ public final class Terminal {
         public static Row info(String text) { return new Row(text, null, null); }
     }
 
-    public record Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows) {}
+    /** {@code done}: when true the tab name is shown in lime (e.g. every upgrade in it is maxed). */
+    public record Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows, Predicate<PlayerSession> done) {
+        public Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows) { this(name, visible, rows, null); }
+    }
 
     private final Infinite plugin;
     private final String title;
@@ -211,7 +214,9 @@ public final class Terminal {
         for (int i = 0; i < vis.size(); i++) {
             if (i > 0) tabsLine.append(" <#2A2F3C>│ ");
             String n = Text.strip(vis.get(i).name());
-            tabsLine.append(i == st[0] ? "<#4FD8FF><bold>" + n + "</bold>" : "<#5A6072>" + n);
+            boolean done = vis.get(i).done() != null && vis.get(i).done().test(s);
+            String col = done ? "<#7FE8B6>" : i == st[0] ? "<#4FD8FF>" : "<#5A6072>";
+            tabsLine.append(i == st[0] ? col + "<bold>" + n + "</bold>" : col + n).append(done ? " ✔" : "");
         }
         Holo.fit(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
                 + "      <#8C93A8>Switch tab ⟳ <#5A6072>Page " + (st[1] + 1) + "/" + pages + "      "
