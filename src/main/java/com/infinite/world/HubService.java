@@ -717,8 +717,15 @@ public final class HubService {
     }
 
     /**
-     * First purchase of a machine: the blueprint stays up while the real parts appear one by one, bottom to top,
-     * over ~10 seconds (per player, so nobody else sees it), then the blueprint dissolves with a burst.
+     * First purchase of a machine: a ~10 s construction cinematic, seen only by the buyer.
+     * <ol>
+     *   <li>The blueprint flickers on and a glowing scan plane starts at the floor.</li>
+     *   <li>Each real part (bottom to top) is first shown as a temporary per-player copy that drops in from
+     *       above, spinning and growing from nothing, then lands with sparks and a note; the shared part
+     *       replaces it on landing. The scan plane rises with the build.</li>
+     *   <li>The action bar shows "Constructing …" with a progress bar.</li>
+     *   <li>Finale: the scan plane flashes out, the blueprint dissolves, light beam + "ONLINE!".</li>
+     * </ol>
      */
     private void buildAnimation(Player p, int i, Set<MachineModel.Part> now) {
         MachineModel m = machines.get(i);
@@ -728,92 +735,106 @@ public final class HubService {
         for (MachineModel.Part part : now) if (part != MachineModel.Part.BLUEPRINT) pieces.addAll(m.parts(part));
         pieces.sort(java.util.Comparator.comparingDouble(d -> d.getTransformation().getTranslation().y()));
         Location pad = pad(i);
+        String gname = Text.strip(plugin.engine().content().generators.get(i).name());
+        Material accent = ACCENTS[i % ACCENTS.length];
         int n = Math.max(1, pieces.size());
-        for (int k = 0; k < pieces.size(); k++) {
-            BlockDisplay d = pieces.get(k);
-            long delay = 10 + (long) k * 190 / n;
-            float pitch = 0.6f + 1.2f * k / n;
+        final long total = 190;
+
+        // scan plane that rises with the build
+        BlockDisplay scan = world.spawn(pad, BlockDisplay.class, d -> {
+            d.setBlock(Material.LIGHT_BLUE_STAINED_GLASS.createBlockData());
+            d.setPersistent(false);
+            d.setVisibleByDefault(false);
+            d.setBrightness(new Display.Brightness(15, 15));
+            d.setGlowing(true);
+            d.setGlowColorOverride(org.bukkit.Color.fromRGB(127, 212, 255));
+            d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.6f, 0.05f, -1.6f), new org.joml.Quaternionf(), new org.joml.Vector3f(3.2f, 0.02f, 3.2f), new org.joml.Quaternionf()));
+        });
+        p.showEntity(plugin, scan);
+        p.playSound(pad, org.bukkit.Sound.BLOCK_BEACON_POWER_SELECT, 0.7f, 0.7f);
+        // blueprint flicker
+        for (int f = 0; f < 4; f++) {
+            final boolean on = f % 2 == 1;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline() || !d.isValid()) return;
-                p.showEntity(plugin, d);
-                var t = d.getTransformation().getTranslation();
-                Location at = pad.clone().add(t.x() + d.getTransformation().getScale().x() / 2, t.y() + d.getTransformation().getScale().y() / 2, t.z() + d.getTransformation().getScale().z() / 2);
-                p.spawnParticle(Particle.WAX_ON, at, 3, 0.1, 0.1, 0.1, 0);
-                p.playSound(at, org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING, 0.35f, pitch);
+                if (!p.isOnline()) return;
+                for (BlockDisplay d : m.parts(MachineModel.Part.BLUEPRINT)) { if (on) p.showEntity(plugin, d); else p.hideEntity(plugin, d); }
+            }, f * 2L);
+        }
+
+        for (int k = 0; k < pieces.size(); k++) {
+            BlockDisplay real = pieces.get(k);
+            long delay = 10 + (long) k * total / n;
+            float pitch = 0.6f + 1.3f * k / n;
+            int idx = k;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline() || !real.isValid()) return;
+                org.bukkit.util.Transformation fin = real.getTransformation();
+                var tr = fin.getTranslation();
+                var sc = fin.getScale();
+                org.joml.Vector3f centre = new org.joml.Vector3f(tr).add(sc.x() / 2f, sc.y() / 2f, sc.z() / 2f);
+                // temporary copy: starts tiny, spun and 1.4 above, then drops into place
+                BlockDisplay ghost = world.spawn(real.getLocation(), BlockDisplay.class, d -> {
+                    d.setBlock(real.getBlock());
+                    d.setPersistent(false);
+                    d.setVisibleByDefault(false);
+                    d.setBrightness(new Display.Brightness(15, 15));
+                    d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(centre).add(0, 1.4f, 0),
+                            new org.joml.Quaternionf().rotateY((float) Math.PI), new org.joml.Vector3f(0.001f), new org.joml.Quaternionf()));
+                });
+                p.showEntity(plugin, ghost);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!ghost.isValid()) return;
+                    ghost.setInterpolationDelay(0);
+                    ghost.setInterpolationDuration(6);
+                    ghost.setTransformation(fin);
+                }, 1L);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    ghost.remove();
+                    if (!p.isOnline()) return;
+                    p.showEntity(plugin, real);
+                    Location at = pad.clone().add(centre.x(), centre.y(), centre.z());
+                    p.spawnParticle(Particle.ELECTRIC_SPARK, at, 6, 0.15, 0.15, 0.15, 0.08);
+                    p.spawnParticle(Particle.WAX_ON, at, 2, 0.1, 0.1, 0.1, 0);
+                    p.playSound(at, org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING, 0.3f, pitch);
+                    if (idx % 3 == 0) p.playSound(at, org.bukkit.Sound.BLOCK_ANVIL_PLACE, 0.12f, 1.6f);
+                    // scan plane follows the build height
+                    if (scan.isValid()) {
+                        scan.setInterpolationDelay(0);
+                        scan.setInterpolationDuration(5);
+                        scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.6f, tr.y() + sc.y(), -1.6f), new org.joml.Quaternionf(), new org.joml.Vector3f(3.2f, 0.02f, 3.2f), new org.joml.Quaternionf()));
+                    }
+                    int pct = (int) Math.round(100.0 * (idx + 1) / n);
+                    p.sendActionBar(Text.mm("<#7FD4FF>Constructing <white>" + Text.escape(gname) + " " + Holo.bar(pct / 100.0, 20) + " <white>" + pct + "%"));
+                }, 8L);
             }, delay);
         }
+        // finale
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) { scan.remove(); building.remove(key); return; }
+            if (scan.isValid()) {
+                scan.setInterpolationDelay(0);
+                scan.setInterpolationDuration(8);
+                scan.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-3f, 0.05f, -3f), new org.joml.Quaternionf(), new org.joml.Vector3f(6f, 0.001f, 6f), new org.joml.Quaternionf()));
+            }
+            // blueprint dissolves edge by edge
+            List<BlockDisplay> bp = m.parts(MachineModel.Part.BLUEPRINT);
+            for (int k = 0; k < bp.size(); k++) {
+                BlockDisplay d = bp.get(k);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!p.isOnline()) return;
+                    p.hideEntity(plugin, d);
+                    var t = d.getTransformation().getTranslation();
+                    p.spawnParticle(Particle.END_ROD, pad.clone().add(t.x(), t.y() + 0.1, t.z()), 2, 0.05, 0.05, 0.05, 0.01);
+                }, k);
+            }
+        }, total + 20);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            scan.remove();
             building.remove(key);
             if (!p.isOnline()) return;
-            for (BlockDisplay d : m.parts(MachineModel.Part.BLUEPRINT)) p.hideEntity(plugin, d);
-            MachineFx.tierUp(plugin, p, pad, ACCENTS[i % ACCENTS.length], "<#7FE8B6><bold>ONLINE!");
-        }, 215L);
-    }
-
-    /**
-     * Reset cinematic (~3 s, only the resetting player sees it): the screen darkens, energy spirals inward
-     * while every machine is dismantled in a puff, then a flash, a shockwave in the layer's colour, a big
-     * title with the reward and a fountain of sparks.
-     */
-    public void resetAnimation(Player p, LayerDef l, String reward) {
-        if (!enabled() || !p.getWorld().equals(world)) return;
-        Material glass = switch (l.id()) {
-            case "ascension" -> Material.MAGENTA_STAINED_GLASS;
-            case "singularity" -> Material.YELLOW_STAINED_GLASS;
-            default -> Material.LIGHT_BLUE_STAINED_GLASS;
-        };
-        org.bukkit.Color col = org.bukkit.Color.fromRGB(Integer.parseInt(l.color().replaceAll("[^0-9A-Fa-f]", "").substring(0, 6), 16));
-        Particle.DustOptions dust = new Particle.DustOptions(col, 1.4f);
-        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS, 50, 0, false, false, false));
-        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_BEACON_DEACTIVATE, 1f, 0.6f);
-        p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 0.35f, 1.4f);
-        // implosion: rings of particles closing in on the player
-        for (int k = 0; k < 15; k++) {
-            final double r = 4.0 - k * 0.24;
-            final double yOff = 0.2 + k * 0.08;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline()) return;
-                Location c = p.getLocation();
-                for (int a = 0; a < 24; a++) {
-                    double ang = Math.toRadians(a * 15 + r * 40);
-                    Location at = c.clone().add(Math.cos(ang) * r, yOff + Math.sin(ang * 3) * 0.2, Math.sin(ang) * r);
-                    p.spawnParticle(Particle.DUST, at, 1, 0, 0, 0, 0, dust);
-                    if (a % 4 == 0) p.spawnParticle(Particle.REVERSE_PORTAL, at, 1, 0, 0, 0, 0);
-                }
-            }, k * 2L);
-        }
-        // machines are dismantled one after another
-        for (int i = 0; i < machines.size(); i++) {
-            Location pad = pad(i);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!p.isOnline()) return;
-                p.spawnParticle(Particle.CLOUD, pad.clone().add(0, 1.2, 0), 25, 0.8, 0.8, 0.8, 0.02);
-                p.spawnParticle(Particle.DUST, pad.clone().add(0, 1.5, 0), 20, 0.7, 1, 0.7, 0, dust);
-                p.playSound(pad, org.bukkit.Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.5f, 0.8f);
-            }, 4L + i * 2L);
-        }
-        // flash + shockwave + title
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!p.isOnline()) return;
-            Location c = p.getLocation();
-            try { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1, 0, 0, 0, 0, org.bukkit.Color.WHITE); }
-            catch (IllegalArgumentException ignored) { p.spawnParticle(Particle.FLASH, c.clone().add(0, 1.2, 0), 1); }
-            p.spawnParticle(Particle.FIREWORK, c.clone().add(0, 1, 0), 120, 0.3, 0.3, 0.3, 0.35);
-            p.spawnParticle(Particle.END_ROD, c.clone().add(0, 1, 0), 60, 0.2, 0.2, 0.2, 0.25);
-            MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), glass, 0.5f, 16f, 16);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> MachineFx.shockwave(plugin, p, c.clone().add(0, 0.1, 0), Material.WHITE_STAINED_GLASS, 0.5f, 11f, 14), 4);
-            p.showTitle(net.kyori.adventure.title.Title.title(
-                    Text.mm(l.color() + "<bold>" + l.name().toUpperCase(java.util.Locale.ROOT)),
-                    Text.mm("<white>+" + reward + " " + l.currency().color + l.currency().display),
-                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(150), java.time.Duration.ofMillis(2600), java.time.Duration.ofMillis(900))));
-            p.playSound(c, org.bukkit.Sound.ENTITY_GENERIC_EXPLODE, 0.5f, 1.4f);
-            p.playSound(c, org.bukkit.Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.2f);
-            p.playSound(c, org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1f);
-        }, 32L);
-        // fountain of sparks while the title is up
-        for (int k = 0; k < 10; k++) Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (p.isOnline()) p.spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1.5, 0), 12, 0.3, 0.6, 0.3, 0.5);
-        }, 36L + k * 3L);
+            MachineFx.tierUp(plugin, p, pad, accent, "<#7FE8B6><bold>" + Text.escape(gname.toUpperCase(java.util.Locale.ROOT)) + " ONLINE!");
+            p.sendActionBar(Text.mm("<#7FE8B6><bold>✔ " + Text.escape(gname) + " is online"));
+        }, total + 32);
     }
 
     /** Rounds to 2 significant digits so checkpoints read as $1.2K, $45M, not $1,237.6. */
