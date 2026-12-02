@@ -154,6 +154,11 @@ public final class HudService {
         if (raw.contains("<shards>")) return currencyReached(s, Currency.QUANTUM_SHARDS);
         if (raw.contains("<essence>")) return currencyReached(s, Currency.COSMIC_ESSENCE);
         if (raw.contains("<rp>")) return d.balance(Currency.RESEARCH_POINTS).signum() > 0;
+        var eng = plugin.engine();
+        if (raw.contains("<cells>")) return eng.network.unlocked(s);
+        if (raw.contains("<particles>")) return eng.lab.unlocked(s);
+        if (raw.contains("<exotic>")) return eng.network.dimensionsUnlocked(s);
+        if (raw.contains("<focus>")) return eng.specFocus(s) != null;
         if (raw.contains("<layer>")) return plugin.engine().highestLayer(s) != null;
         return true;
     }
@@ -167,7 +172,10 @@ public final class HudService {
         var e = plugin.engine();
         String event = e.eventMultiplier().compareTo(java.math.BigDecimal.ONE) > 0
                 ? "<gradient:#FFD45C:#FF6BE6>Event x" + NumberFormatter.format(e.eventMultiplier()) + "</gradient> <gray>" + NumberFormatter.duration(e.eventRemainingMs() / 1000)
-                : (e.now() < d.overclockUntil() ? "<#FF5C5C>Overclock <gray>" + NumberFormatter.duration((d.overclockUntil() - e.now()) / 1000) : " ");
+                : (e.now() < d.overclockUntil() ? "<#FF5C5C>Overclock <gray>" + NumberFormatter.duration((d.overclockUntil() - e.now()) / 1000)
+                : (e.lab.active(s) != null ? "<#C79CFF>◉ " + com.infinite.util.Text.strip(e.lab.active(s).name()) + " <white>" + Math.round(e.lab.progress(s, e.lab.active(s)) * 100) + "%" : " "));
+        String focusId = e.specFocus(s);
+        var fp = focusId == null ? null : e.content().specPaths.get(focusId);
         return TagResolver.resolver(
                 Placeholder.unparsed("cash", "$" + NumberFormatter.format(d.cash())),
                 Placeholder.unparsed("income", "$" + NumberFormatter.format(s.income())),
@@ -178,6 +186,10 @@ public final class HudService {
                 Placeholder.unparsed("shards", NumberFormatter.format(d.balance(Currency.QUANTUM_SHARDS))),
                 Placeholder.unparsed("essence", NumberFormatter.format(d.balance(Currency.COSMIC_ESSENCE))),
                 Placeholder.unparsed("rp", NumberFormatter.format(d.balance(Currency.RESEARCH_POINTS))),
+                Placeholder.unparsed("cells", NumberFormatter.format(d.balance(Currency.ENERGY_CELLS))),
+                Placeholder.unparsed("particles", NumberFormatter.format(d.balance(Currency.QUANTUM_PARTICLES))),
+                Placeholder.unparsed("exotic", NumberFormatter.format(d.balance(Currency.EXOTIC_MATTER))),
+                Placeholder.parsed("focus", fp == null ? "<gray>none" : fp.color() + fp.name()),
                 Placeholder.unparsed("title", d.title()),
                 Placeholder.parsed("layer", layer),
                 Placeholder.parsed("event", event));

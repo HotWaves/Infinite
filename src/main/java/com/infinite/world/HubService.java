@@ -79,6 +79,8 @@ public final class HubService {
     private final Map<UUID, Set<Station>> stationsSeen = new HashMap<>();
     private final Set<String> building = new java.util.HashSet<>();
     private final BuildBar buildBar;
+    /** Per player: specialization trim currently shown on each pad. */
+    private final Map<UUID, String[]> focusState = new HashMap<>();
     private int leaderboardCategory;
     private int lbCountdown;
     private int lbPeriod = 60;
@@ -292,7 +294,11 @@ public final class HubService {
         List<GeneratorDef> gens = plugin.engine().content().generators;
         for (int i = 0; i < Math.min(10, gens.size()); i++) {
             Location c = pad(i);
-            machines.add(new MachineModel(world, c, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)), ACCENTS[i % ACCENTS.length], i));
+            MachineModel model = new MachineModel(world, c, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)), ACCENTS[i % ACCENTS.length], i);
+            model.addFocusTrim("industrial", Material.ORANGE_STAINED_GLASS, Material.MAGMA_BLOCK);
+            model.addFocusTrim("efficiency", Material.LIME_STAINED_GLASS, Material.EMERALD_BLOCK);
+            model.addFocusTrim("automation", Material.LIGHT_BLUE_STAINED_GLASS, Material.PRISMARINE);
+            machines.add(model);
             var hit = Holo.hitbox(world, c, 3.2f, 3.9f);
             shared.add(hit);
             genHitboxes.put(hit.getUniqueId(), gens.get(i).id());
@@ -444,6 +450,8 @@ public final class HubService {
         if (map != null) map.values().forEach(Entity::remove);
         List<Set<MachineModel.Part>> state = seen.remove(p.getUniqueId());
         if (state != null && p.isOnline()) for (int i = 0; i < machines.size(); i++) machines.get(i).apply(plugin, p, state.get(i), EnumSet.noneOf(MachineModel.Part.class));
+        String[] focus = focusState.remove(p.getUniqueId());
+        if (focus != null && p.isOnline()) for (int i = 0; i < machines.size() && i < focus.length; i++) machines.get(i).applyFocus(plugin, p, focus[i], null);
         for (Terminal t : terminals) t.removePlayer(p);
     }
 
@@ -478,6 +486,14 @@ public final class HubService {
                     p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
                 machines.get(i).apply(plugin, p, state.get(i), now);
                 state.set(i, now);
+            }
+            // specialization trim on every built machine (per player)
+            String focus = owned > 0 && !hiddenMachine && !building.contains(p.getUniqueId() + ":" + i) ? e.specFocus(s) : null;
+            String[] focusSeen = focusState.computeIfAbsent(p.getUniqueId(), k -> new String[machines.size()]);
+            if (!java.util.Objects.equals(focusSeen[i], focus)) {
+                machines.get(i).applyFocus(plugin, p, focusSeen[i], focus);
+                if (focus != null && focusSeen[i] != null) p.spawnParticle(Particle.WAX_ON, pad(i).add(0, 0.4, 0), 20, 1.2, 0.1, 1.2, 0);
+                focusSeen[i] = focus;
             }
             TextDisplay label = map.get("gen:" + g.id());
             Holo.set(label, hiddenMachine ? "" : generatorText(s, g, unlocked));
@@ -621,13 +637,23 @@ public final class HubService {
 
     private String generatorText(PlayerSession s, GeneratorDef g, boolean unlocked) {
         GameEngine e = plugin.engine();
+        if (e.lab.generatorBlocked(s, g.id()))
+            return "<#A3AEC7>" + Text.strip(g.name()) + "\n<#FF8A8A>⛔ Disabled by " + e.lab.active(s).name();
         if (!unlocked) return "<#A3AEC7>🔒 " + Text.strip(g.name()) + "\n<#FFD98A>" + String.join("\n", g.unlock().describe());
         long owned = s.data.owned(g.id());
         String mode = s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode;
         StringBuilder sb = new StringBuilder();
         sb.append(g.name()).append(" <#5A6072>×<white>").append(NumberFormatter.format(owned)).append('\n');
         if (owned == 0) sb.append("<#8C93A8>Blueprint — buy one to build it\n");
-        else sb.append("<#5CFF9D>$").append(NumberFormatter.format(s.generatorIncome(g.id()))).append("/s");
+        else {
+            sb.append("<#5CFF9D>$").append(NumberFormatter.format(s.generatorIncome(g.id()))).append("/s");
+            // Production Network: what this generator feeds into its extractor
+            double div = e.network.divert(s);
+            if (div > 0) for (var ex : e.content().extractors) if (ex.generators().contains(g.id())) {
+                double r = div * ex.perGenerator() * owned * (1 + s.stats().additive(ex.stat()));
+                sb.append(" <#5A6072>· ").append(ex.resource().color).append('+').append(NumberFormatter.format(BigMath.of(r))).append(ex.resource().symbol).append("/s");
+            }
+        }
         if (g.milestoneEvery() > 0 && owned > 0) {
             long lvl = g.level(owned);
             sb.append(" <#5A6072>· <#8C93A8>Lv <white>").append(lvl).append('\n')
@@ -687,6 +713,14 @@ public final class HubService {
         for (Currency c : new Currency[]{Currency.ENERGY_CORES, Currency.RESEARCH_POINTS, Currency.QUANTUM_SHARDS, Currency.COSMIC_ESSENCE})
             if (s.data.balance(c).signum() > 0) cur.append("   ").append(c.color).append(c.symbol).append(' ').append(NumberFormatter.format(s.data.balance(c)));
         if (!cur.isEmpty()) sb.append('\n').append(cur.toString().trim());
+        String focus = e.specFocus(s);
+        var top = e.highestLayer(s);
+        StringBuilder status = new StringBuilder();
+        if (top != null) status.append(top.color()).append("◆ ").append(top.name());
+        if (focus != null) { var fp = e.content().specPaths.get(focus); status.append(status.isEmpty() ? "" : "   ").append(fp.color()).append("★ ").append(fp.name()); }
+        if (e.network.unlocked(s)) status.append(status.isEmpty() ? "" : "   ").append("<#FFB86B>⚙ Network ").append(Math.round(e.network.divert(s) * 100)).append('%')
+                .append(" <#FFE45C>▮ ").append(NumberFormatter.format(s.data.balance(Currency.ENERGY_CELLS)));
+        if (!status.isEmpty()) sb.append('\n').append(status);
         var exp = e.lab.active(s);
         if (exp != null) {
             double f = e.lab.progress(s, exp);

@@ -55,7 +55,7 @@ public final class Infinite extends JavaPlugin {
     private int hudCounter;
 
     /** Bump when the bundled balance changes so existing servers receive it (old files are backed up). */
-    private static final int CONTENT_VERSION = 7;
+    private static final int CONTENT_VERSION = 8;
     private static final List<String> BALANCE_FILES = List.of("generators.yml", "upgrades.yml", "prestige.yml", "research.yml", "specializations.yml", "network.yml", "laboratory.yml", "dimensions.yml");
 
     /**
@@ -83,6 +83,14 @@ public final class Infinite extends JavaPlugin {
             File cfgFile = new File(getDataFolder(), "config.yml");
             var cfg = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(cfgFile);
             java.nio.file.Files.copy(cfgFile.toPath(), new File(backups, "config.v" + have + ".yml").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            List<String> oldHud = List.of("<dark_gray>――――――――――――――", "<gray>Cash <#5CFF9D><cash>", "<gray>Income <#5CFF9D><income>/s",
+                    "<gray>Stored <white><stored></white><dark_gray>/<storage>", "<gray>Generators <white><generators>", " ",
+                    "<gray>Energy Cores <#4FD8FF><cores>", "<gray>Quantum Shards <#FF6BE6><shards>", "<gray>Cosmic Essence <#FFD45C><essence>",
+                    " ", "<gray>Layer <layer>", "<event>", "<dark_gray>――――――――――――――");
+            if (cfg.getStringList("hud.lines").equals(oldHud)) {   // untouched default → new layout with the V2 systems
+                var in = getResource("config.yml");
+                if (in != null) cfg.set("hud.lines", YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)).getStringList("hud.lines"));
+            }
             cfg.set("game.core-bonus-percent", 2);
             cfg.set("game.core-bonus-exponent", 0.5);
             cfg.save(cfgFile);

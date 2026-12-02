@@ -30,6 +30,8 @@ public final class MachineModel {
     private final Map<Part, List<BlockDisplay>> parts = new EnumMap<>(Part.class);
     private final List<BlockDisplay> spinCw = new ArrayList<>();
     private final List<BlockDisplay> spinCcw = new ArrayList<>();
+    /** Specialization trims: path id → parts (shown per player for their focus). */
+    private final Map<String, List<BlockDisplay>> focusParts = new java.util.HashMap<>();
     private final World w;
     private final Location c;
 
@@ -74,6 +76,26 @@ public final class MachineModel {
         // Each tier is a complete, bigger and more detailed version of this generator's own design; only the
         // current tier is shown, so levelling up visibly transforms the machine instead of adding a cage.
         for (int lv = 1; lv <= 4; lv++) signature(index, lv, core, accent);
+    }
+
+    /** Builds a trim (edge ring + spinning emblem over the console) for one specialization path. */
+    public void addFocusTrim(String path, Material glass, Material emblem) {
+        List<BlockDisplay> list = focusParts.computeIfAbsent(path, k -> new ArrayList<>());
+        float r = 1.47f, t = 0.07f;
+        list.addAll(Holo.blocks(w, c, glass, r * 2, t, t, 0, 0.19f, r, 0, false, true));
+        list.addAll(Holo.blocks(w, c, glass, r * 2, t, t, 0, 0.19f, -r, 0, false, true));
+        list.addAll(Holo.blocks(w, c, glass, t, t, r * 2, r, 0.19f, 0, 0, false, true));
+        list.addAll(Holo.blocks(w, c, glass, t, t, r * 2, -r, 0.19f, 0, 0, false, true));
+        BlockDisplay e = Holo.block(w, c, emblem, 0.22f, 0.22f, 0.22f, 0, 1.12f, 1.0f, 45, false, true);
+        list.add(e);
+        spinCw.add(e);
+    }
+
+    /** Shows the trim of {@code now} and hides the one of {@code before} (null = none). */
+    public void applyFocus(Plugin plugin, Player p, String before, String now) {
+        if (java.util.Objects.equals(before, now)) return;
+        if (before != null) for (BlockDisplay d : focusParts.getOrDefault(before, List.of())) p.hideEntity(plugin, d);
+        if (now != null) for (BlockDisplay d : focusParts.getOrDefault(now, List.of())) p.showEntity(plugin, d);
     }
 
     private static Part tier(int lv) { return Part.values()[Part.TIER1.ordinal() + lv - 1]; }
@@ -303,5 +325,6 @@ public final class MachineModel {
 
     public void remove() {
         for (List<BlockDisplay> l : parts.values()) l.forEach(Entity::remove);
+        for (List<BlockDisplay> l : focusParts.values()) l.forEach(Entity::remove);
     }
 }

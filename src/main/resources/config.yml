@@ -65,6 +65,7 @@ hud:
   update-ticks: 20
   title: '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient>'
   # Placeholders: <cash> <income> <stored> <storage> <generators> <cores> <shards> <essence> <rp> <layer> <title> <event>
+  #               <cells> <particles> <exotic> <focus>   (lines about systems not reached yet are hidden)
   lines:
     - '<dark_gray>――――――――――――――'
     - '<gray>Cash <#5CFF9D><cash>'
@@ -73,10 +74,12 @@ hud:
     - '<gray>Generators <white><generators>'
     - ' '
     - '<gray>Energy Cores <#4FD8FF><cores>'
+    - '<gray>Energy Cells <#FFE45C><cells>'
     - '<gray>Quantum Shards <#FF6BE6><shards>'
+    - '<gray>Particles <#C79CFF><particles>'
     - '<gray>Cosmic Essence <#FFD45C><essence>'
-    - ' '
-    - '<gray>Layer <layer>'
+    - '<gray>Exotic Matter <#9CFFE0><exotic>'
+    - '<gray>Focus <focus>'
     - '<event>'
     - '<dark_gray>――――――――――――――'
 
