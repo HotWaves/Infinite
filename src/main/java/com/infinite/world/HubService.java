@@ -164,6 +164,32 @@ public final class HubService {
 
     public Tutorial tutorial() { return tutorial; }
 
+    /** Teleports the player a few blocks in front of a hub feature, facing it. Returns false for unknown names. */
+    public boolean goTo(Player p, String what) {
+        Location target = switch (what) {
+            case "menu" -> null;
+            case "generators" -> pad(0);
+            case "upgrades" -> tutorialTarget("terminal:0");
+            case "research" -> tutorialTarget("terminal:1");
+            case "prestige" -> tutorialTarget("terminal:2");
+            case "stats", "automation", "achievements" -> tutorialTarget("terminal:3");
+            case "leaderboard" -> new Location(world, -10.5, FLOOR_Y + 1, 13.5);
+            default -> { yield null; }
+        };
+        if (what.equals("menu")) { p.teleport(spawn); return true; }
+        if (target == null) return false;
+        Location from = target.clone();
+        Vector toward = spawn.toVector().subtract(target.toVector()).setY(0);
+        if (what.equals("upgrades") || what.equals("research") || what.equals("prestige") || what.startsWith("stat") || what.equals("automation") || what.equals("achievements")) toward = new Vector(0, 0, 0);
+        if (what.equals("leaderboard")) toward = new Vector(1, 0, 0);
+        if (toward.lengthSquared() > 0) from.add(toward.normalize().multiply(5));
+        from.setY(Math.max(from.getY(), FLOOR_Y + 1));
+        Vector look = target.toVector().add(new Vector(0, 1.5, 0)).subtract(from.toVector().add(new Vector(0, 1.6, 0)));
+        from.setDirection(look);
+        p.teleport(from);
+        return true;
+    }
+
     /** Every 5 ticks: tutorial guidance for everyone in the hub. */
     public void tickTutorial() {
         if (!enabled() || tutorial == null) return;

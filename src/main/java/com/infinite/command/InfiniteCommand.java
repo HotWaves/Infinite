@@ -26,7 +26,7 @@ import java.util.UUID;
 public final class InfiniteCommand implements BasicCommand {
     public static final String PERM_PLAY = "infinite.play";
     public static final String PERM_ADMIN = "infinite.admin";
-    private static final List<String> PLAYER_SUBS = List.of("hub", "collect", "overclock", "hud", "help", "tutorial");
+    private static final List<String> PLAYER_SUBS = List.of("hub", "menu", "generators", "upgrades", "prestige", "research", "stats", "automation", "achievements", "leaderboard", "collect", "overclock", "hud", "help", "tutorial");
     private static final List<String> ADMIN_SUBS = List.of("give", "set", "reload", "reset", "debug", "event", "selftest");
 
     private final Infinite plugin;
@@ -53,6 +53,9 @@ public final class InfiniteCommand implements BasicCommand {
         if (plugin.players().get(p) == null) { msg(p, "not-loaded"); return; }
         switch (sub) {
             case "hub", "spawn" -> { if (plugin.hub().enabled()) p.teleport(plugin.hub().spawn()); }
+            case "menu", "generators", "upgrades", "prestige", "research", "stats", "automation", "achievements", "leaderboard" -> {
+                if (plugin.hub().enabled()) plugin.hub().goTo(p, sub);
+            }
             case "collect" -> plugin.actions().collect(p);
             case "overclock" -> plugin.actions().overclock(p);
             case "hud" -> plugin.hud().toggle(p);
