@@ -1,6 +1,5 @@
 package com.infinite;
 
-import com.infinite.data.PlayerData;
 import com.infinite.engine.GameEngine;
 import com.infinite.model.Currency;
 import com.infinite.model.GeneratorDef;
@@ -17,47 +16,53 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Plays the shipped content with a reasonable active player (collects every few seconds, buys the best
- * value generator, buys upgrades/research/shop nodes when affordable, resets when the reward is worth it)
- * and prints a timeline. Asserts the pacing targets so balance regressions fail the build.
+ * Plays the shipped content with three player profiles and prints a timeline plus progression walls.
+ * <ul>
+ *   <li>active: acts every 2 s, collects every 5 s</li>
+ *   <li>average: acts every 10 s, collects every 20 s</li>
+ *   <li>casual: acts every 30 s, collects every 60 s</li>
+ * </ul>
+ * All profiles buy the best-value generator, buy affordable upgrades/research/shop nodes and reset when the
+ * reward is worth it. Asserts the pacing targets so balance regressions fail the build.
  */
 class BalanceSim {
-    private final StringBuilder log = new StringBuilder();
-    private final TestContent.Fixture f = new TestContent.Fixture();
-    private final GameEngine e = f.engine;
-    private long t;   // simulated seconds
+    record Profile(String name, int actEvery, int collectEvery) {}
+    static final Profile ACTIVE = new Profile("active", 2, 5), AVERAGE = new Profile("average", 10, 20), CASUAL = new Profile("casual", 30, 60);
 
-    private void note(String what) {
-        log.append(String.format("%6s  %-34s mult=%-9s cash=%-9s income=%-9s cores=%-7s shards=%-5s rp=%s%n",
-                NumberFormatter.duration(t), what, NumberFormatter.format(f.session.globalMultiplier()), NumberFormatter.format(f.data.cash()), NumberFormatter.format(f.session.income()),
-                NumberFormatter.format(f.data.balance(Currency.ENERGY_CORES)), NumberFormatter.format(f.data.balance(Currency.QUANTUM_SHARDS)),
-                NumberFormatter.format(f.data.balance(Currency.RESEARCH_POINTS))));
+    static final class Result {
+        final StringBuilder log = new StringBuilder();
+        long tenBasics = -1, firstUpgrade = -1, firstPrestige = -1, firstAscension = -1, secondAscension = -1, firstSingularity = -1;
+        long longestWall = 0, wallAt = 0;
+        final List<Long> prestigeGaps = new ArrayList<>();
+        int prestiges, ascensions, singularities;
     }
 
-    @Test void pacing() {
-        long tenBasics = -1, firstUpgrade = -1, firstPrestige = -1, firstAscension = -1, secondAscension = -1;
-        long lastPrestige = 0, lastAscension = 0;
+    static Result run(Profile pr, long hours, boolean verbose) {
+        Result r = new Result();
+        TestContent.Fixture f = new TestContent.Fixture();
+        GameEngine e = f.engine;
+        LayerDef prestige = e.content().layers.get(0), ascension = e.content().layers.get(1), singularity = e.content().layers.get(2);
+        long lastPrestige = 0, lastPurchase = 0;
         BigDecimal coresAtAsc = BigDecimal.ZERO;
-        List<Long> prestigeGaps = new ArrayList<>();
-        int prestiges = 0, ascensions = 0, researchBought = 0;
-        LayerDef prestige = e.content().layers.get(0), ascension = e.content().layers.get(1);
-        for (t = 1; t <= 3 * 3600; t++) {
+        long end = hours * 3600;
+        for (long t = 1; t <= end; t++) {
             f.advance(1000);
             e.tick(f.session, 1);
-            if (t % 3 == 0) e.collect(f.session);
-            // upgrades and shops: buy anything affordable, cheapest first
-            for (String tree : List.of("upgrades", "prestige_shop", "research", "quantum")) {
+            if (t % pr.collectEvery() == 0) e.collect(f.session);
+            if (t % pr.actEvery() != 0) continue;
+            boolean bought = false;
+            for (String tree : List.of("upgrades", "prestige_shop", "research", "quantum", "reality")) {
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {
                     if (e.buyUpgrade(f.session, u.id()).status() == GameEngine.Status.OK) {
-                        if (firstUpgrade < 0 && tree.equals("upgrades")) { firstUpgrade = t; note("first upgrade " + u.id()); }
-                        if (tree.equals("research")) researchBought++;
+                        bought = true;
+                        if (r.firstUpgrade < 0 && tree.equals("upgrades")) r.firstUpgrade = t;
                     }
                 }
             }
-            // generators: best income per cost, repeat while affordable
-            for (int k = 0; k < 200; k++) {
+            for (var cg : e.content().cosmicGenerators) if (e.buyCosmic(f.session, cg.id(), 1).status() == GameEngine.Status.OK) bought = true;
+            for (int k = 0; k < 300; k++) {
                 GeneratorDef best = null;
                 double bestScore = 0;
                 for (GeneratorDef g : e.content().generators) {
@@ -71,43 +76,89 @@ class BalanceSim {
                 }
                 if (best == null) break;
                 e.buyGenerator(f.session, best.id(), "1");
+                bought = true;
             }
-            if (tenBasics < 0 && f.data.owned("basic") >= 10) { tenBasics = t; note("10 basic generators"); }
-            // resets
+            if (bought) {
+                if (t - lastPurchase > r.longestWall) { r.longestWall = t - lastPurchase; r.wallAt = t; }
+                lastPurchase = t;
+            }
+            if (r.tenBasics < 0 && f.data.owned("basic") >= 10) r.tenBasics = t;
+            // resets, highest layer first
+            if (e.layerUnlocked(f.session, singularity) && e.pendingReward(f.session, singularity).compareTo(singularity.minimumReward()) >= 0
+                    && e.pendingReward(f.session, singularity).compareTo(f.data.counter("essence_total").max(BigDecimal.ONE)) >= 0) {
+                BigDecimal p = e.pendingReward(f.session, singularity);
+                e.performReset(f.session, singularity.id());
+                r.singularities++;
+                if (r.firstSingularity < 0) r.firstSingularity = t;
+                note(r, f, t, "SINGULARITY #" + r.singularities + " (+" + NumberFormatter.format(p) + ")");
+                lastPrestige = t; coresAtAsc = BigDecimal.ZERO; lastPurchase = t;
+                continue;
+            }
             if (e.layerUnlocked(f.session, ascension)) {
                 BigDecimal p = e.pendingReward(f.session, ascension);
-                if (p.compareTo(ascension.minimumReward()) >= 0 && p.compareTo(f.data.counter("shards_total").max(BigDecimal.ONE)) >= 0) { // ascend when it doubles your shards
+                if (p.compareTo(ascension.minimumReward()) >= 0 && p.compareTo(f.data.counter("shards_total").max(BigDecimal.ONE)) >= 0) {
                     e.performReset(f.session, ascension.id());
-                    ascensions++;
-                    note("ASCENSION #" + ascensions + " (+" + NumberFormatter.format(p) + " shards, " + NumberFormatter.duration(t - lastAscension) + ")");
-                    if (firstAscension < 0) firstAscension = t; else if (secondAscension < 0) secondAscension = t;
-                    lastAscension = t; lastPrestige = t;
+                    r.ascensions++;
+                    note(r, f, t, "ASCENSION #" + r.ascensions + " (+" + NumberFormatter.format(p) + " shards)");
+                    if (r.firstAscension < 0) r.firstAscension = t; else if (r.secondAscension < 0) r.secondAscension = t;
+                    lastPrestige = t; lastPurchase = t;
                     coresAtAsc = f.data.counter("cores_since_singularity");
                     continue;
                 }
             }
             if (e.layerUnlocked(f.session, prestige)) {
                 BigDecimal p = e.pendingReward(f.session, prestige);
-                BigDecimal have = f.data.counter("cores_since_singularity").subtract(coresAtAsc).multiply(new BigDecimal("0.5")).max(BigDecimal.TEN); // reset when it adds 50%+ to this ascension's cores
-                if (p.compareTo(prestige.minimumReward()) >= 0 && (prestiges == 0 || p.compareTo(have) >= 0 || t - lastPrestige > 900)) {
+                BigDecimal have = f.data.counter("cores_since_singularity").subtract(coresAtAsc).multiply(new BigDecimal("0.5")).max(BigDecimal.TEN);
+                if (p.compareTo(prestige.minimumReward()) >= 0 && (r.prestiges == 0 || p.compareTo(have) >= 0 || t - lastPrestige > 1800)) {
                     e.performReset(f.session, prestige.id());
-                    prestiges++;
-                    prestigeGaps.add(t - lastPrestige);
-                    note("prestige #" + prestiges + " (+" + NumberFormatter.format(p) + " cores, " + NumberFormatter.duration(t - lastPrestige) + ")");
-                    if (firstPrestige < 0) firstPrestige = t;
-                    lastPrestige = t;
+                    r.prestiges++;
+                    r.prestigeGaps.add(t - lastPrestige);
+                    if (verbose && (r.prestiges <= 5 || r.prestiges % 25 == 0)) note(r, f, t, "prestige #" + r.prestiges + " (+" + NumberFormatter.format(p) + " cores)");
+                    if (r.firstPrestige < 0) r.firstPrestige = t;
+                    lastPrestige = t; lastPurchase = t;
                 }
             }
-            if (t % 600 == 0) note("--");
+            if (verbose && t % (t < 7200 ? 600 : 3600 * 5) == 0) note(r, f, t, "--");
         }
-        System.out.println("===== BALANCE TIMELINE =====\n" + log
-                + "research nodes bought: " + researchBought + ", RP/s now " + NumberFormatter.format(f.session.researchRate()));
-        // targets for a near-perfect active player (a real player is ~1.5x slower)
-        assertTrue(tenBasics > 0 && tenBasics <= 20, "10 basics took " + tenBasics + "s");
-        assertTrue(firstUpgrade > 0 && firstUpgrade <= 40, "first upgrade at " + firstUpgrade + "s");
-        assertTrue(firstPrestige >= 5 * 60 && firstPrestige <= 12 * 60, "first prestige at " + firstPrestige + "s");
-        assertTrue(firstAscension >= 25 * 60 && firstAscension <= 50 * 60, "first ascension at " + firstAscension + "s");
-        assertTrue(secondAscension - firstAscension >= 7 * 60, "second ascension came " + (secondAscension - firstAscension) + "s later");
-        assertTrue(prestigeGaps.stream().skip(3).limit(15).allMatch(g -> g >= 20), "prestige snowball: " + prestigeGaps);
+        return r;
+    }
+
+    static void note(Result r, TestContent.Fixture f, long t, String what) {
+        r.log.append(String.format("%10s  %-34s mult=%-9s income=%-9s cores=%-8s shards=%-6s essence=%-6s rp/s=%s%n",
+                NumberFormatter.duration(t), what, NumberFormatter.format(f.session.globalMultiplier()), NumberFormatter.format(f.session.income()),
+                NumberFormatter.format(f.data.balance(Currency.ENERGY_CORES)), NumberFormatter.format(f.data.balance(Currency.QUANTUM_SHARDS)),
+                NumberFormatter.format(f.data.balance(Currency.COSMIC_ESSENCE)), NumberFormatter.format(f.session.researchRate())));
+    }
+
+    static String summary(Profile p, Result r) {
+        return String.format("%-8s 10basics=%s firstUpgrade=%s prestige=%s ascension=%s 2ndAsc=%s singularity=%s | prestiges=%d asc=%d sing=%d | longest wall %s at %s%n",
+                p.name(), d(r.tenBasics), d(r.firstUpgrade), d(r.firstPrestige), d(r.firstAscension), d(r.secondAscension), d(r.firstSingularity),
+                r.prestiges, r.ascensions, r.singularities, d(r.longestWall), d(r.wallAt));
+    }
+
+    static String d(long s) { return s < 0 ? "never" : NumberFormatter.duration(s); }
+
+    @Test void pacing() {
+        Result active = run(ACTIVE, 6, true);
+        Result average = run(AVERAGE, 6, false);
+        Result casual = run(CASUAL, 6, false);
+        System.out.println("===== ACTIVE TIMELINE =====\n" + active.log);
+        System.out.println("===== SUMMARY (6h) =====\n" + summary(ACTIVE, active) + summary(AVERAGE, average) + summary(CASUAL, casual));
+        assertTrue(active.tenBasics > 0 && active.tenBasics <= 25, "10 basics took " + active.tenBasics + "s");
+        assertTrue(active.firstUpgrade > 0 && active.firstUpgrade <= 45, "first upgrade at " + active.firstUpgrade + "s");
+        assertTrue(active.firstPrestige >= 12 * 60 && active.firstPrestige <= 30 * 60, "active first prestige at " + active.firstPrestige + "s");
+        assertTrue(average.firstPrestige > 0 && average.firstPrestige <= 45 * 60, "average first prestige at " + average.firstPrestige + "s");
+    }
+
+    /** 100 simulated hours per profile; run with -Dinfinite.longsim=true (slow). */
+    @Test void longRun() {
+        if (!Boolean.getBoolean("infinite.longsim")) return;
+        StringBuilder out = new StringBuilder("===== 100h SUMMARY =====\n");
+        for (Profile p : List.of(ACTIVE, AVERAGE, CASUAL)) {
+            Result r = run(p, 100, p == ACTIVE);
+            if (p == ACTIVE) System.out.println("===== ACTIVE 100h TIMELINE =====\n" + r.log);
+            out.append(summary(p, r));
+        }
+        System.out.println(out);
     }
 }

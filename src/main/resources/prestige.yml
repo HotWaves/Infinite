@@ -17,10 +17,10 @@ layers:
     claimed-counter: cores_claimed
     gain-counters: [cores_since_singularity, cores_total, cores_since_ascension]
     coefficient: 1
-    divisor: 1.2e8
+    divisor: 6e8
     exponent: 0.45
     minimum-reward: 2
-    unlock: 'lifetime >= 4e8'
+    unlock: 'lifetime >= 1.5e10'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
     keeps: ['Energy Cores and the Energy Shop', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
   ascension:

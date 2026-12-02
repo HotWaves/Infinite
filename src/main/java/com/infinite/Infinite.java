@@ -55,7 +55,7 @@ public final class Infinite extends JavaPlugin {
     private int hudCounter;
 
     /** Bump when the bundled balance changes so existing servers receive it (old files are backed up). */
-    private static final int CONTENT_VERSION = 2;
+    private static final int CONTENT_VERSION = 3;
     private static final List<String> BALANCE_FILES = List.of("generators.yml", "upgrades.yml", "prestige.yml", "research.yml");
 
     /**
