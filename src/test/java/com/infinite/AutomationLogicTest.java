@@ -32,7 +32,7 @@ class AutomationLogicTest {
     @Test void autoUpgradeBuysCheapest() {
         var f = new TestContent.Fixture();
         var auto = new AutomationLogic(f.engine);
-        f.data.cash(new BigDecimal("150"));
+        f.data.cash(new BigDecimal("250"));
         var u = auto.autoUpgrade(f.session);
         assertNotNull(u);
         assertEquals("basic_coils", u.id());

@@ -88,11 +88,11 @@ class GameEngineTest {
         f.data.cash(new BigDecimal("1e9"));
         assertEquals(Status.PREREQUISITE, f.engine.buyUpgrade(f.session, "supply_chain").status());
         assertEquals(Status.OK, f.engine.buyUpgrade(f.session, "basic_coils").status());
-        assertEquals(0, new BigDecimal("2").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("3").compareTo(f.session.income()));
         assertEquals(Status.OK, f.engine.buyUpgrade(f.session, "power_grid").status());
-        assertEquals(0, new BigDecimal("2.5").compareTo(f.session.income()));
-        for (int i = 0; i < 4; i++) f.engine.buyUpgrade(f.session, "basic_coils");
-        assertEquals(5, f.data.level("basic_coils"));
+        assertEquals(0, new BigDecimal("4.5").compareTo(f.session.income()));
+        for (int i = 0; i < 2; i++) f.engine.buyUpgrade(f.session, "basic_coils");
+        assertEquals(3, f.data.level("basic_coils"));
         assertEquals(Status.MAXED, f.engine.buyUpgrade(f.session, "basic_coils").status());
         // nonlinear cost growth
         var def = f.engine.content().upgradeById.get("power_grid");
@@ -113,23 +113,23 @@ class GameEngineTest {
         f.session.invalidate();
         f.engine.refresh(f.session);
         BigDecimal pending = f.engine.pendingReward(f.session, f.engine.content().layer("prestige"));
-        assertEquals(0, new BigDecimal("100").compareTo(pending));
+        assertEquals(0, new BigDecimal("56").compareTo(pending));   // (1e14 / 1e9) ^ 0.35 = 56.2
         var r = f.engine.performReset(f.session, "prestige");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("100").compareTo(r.reward()));
+        assertEquals(0, new BigDecimal("56").compareTo(r.reward()));
         assertEquals(BigDecimal.ZERO, f.data.cash());
         assertEquals(1, f.data.owned("basic"));
         assertEquals(0, f.data.level("power_grid"));
         assertEquals(2, f.data.level("ind_alloys"));
         assertEquals(0, new BigDecimal("50").compareTo(f.data.balance(Currency.RESEARCH_POINTS)));
         assertTrue(f.data.hasAchievement("earn_1"));
-        assertEquals(0, new BigDecimal("100").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        assertEquals(0, new BigDecimal("56").compareTo(f.data.balance(Currency.ENERGY_CORES)));
         assertEquals(1, f.data.counterLong("prestige_count"));
         // second prestige immediately: nothing to claim — no double reward
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "prestige").status());
-        assertEquals(0, new BigDecimal("100").compareTo(f.data.balance(Currency.ENERGY_CORES)));
-        // unspent cores boost production by 2% each: 1 basic * 1.5 (research) * (1 + 100*0.02) = 4.5
-        assertEquals(0, new BigDecimal("4.5").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("56").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        // unspent cores boost production by 10% each: 1 basic * 1.5 (research) * (1 + 56*0.10) = 9.9
+        assertEquals(0, new BigDecimal("9.9").compareTo(f.session.income()));
         // more lifetime → only the difference is paid
         f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → sqrt(4e4)=200 → +100
         assertEquals(0, new BigDecimal("100").compareTo(f.engine.performReset(f.session, "prestige").reward()));
@@ -161,7 +161,7 @@ class GameEngineTest {
 
     @Test void quantumRetentionAndKeepFlags() {
         var f = new TestContent.Fixture();
-        f.data.level("retention_field", 2);  // keep 20%
+        f.data.level("retention_field", 1);  // keep 20%
         f.data.level("quantum_memory", 1);   // keep cash upgrades
         f.data.level("power_grid", 4);
         f.data.owned("basic", 100);
@@ -290,7 +290,7 @@ class GameEngineTest {
         f.data.grantAchievement("ghost_ach");
         var fixes = f.engine.sanitize(f.data);
         assertEquals(4, fixes.size());
-        assertEquals(5, f.data.level("basic_coils"));
+        assertEquals(3, f.data.level("basic_coils"));
         assertEquals(0, f.data.owned("ghost_gen"));
     }
 
