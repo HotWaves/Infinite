@@ -6,6 +6,7 @@ import com.infinite.engine.PlayerSession;
 import com.infinite.model.Currency;
 import com.infinite.model.GeneratorDef;
 import com.infinite.model.LayerDef;
+import com.infinite.model.UpgradeDef;
 import com.infinite.service.LeaderboardService;
 import com.infinite.util.BigMath;
 import com.infinite.util.NumberFormatter;
@@ -498,11 +499,33 @@ public final class HubService {
             if (label != null) label.setBackgroundColor(open || !lockedText.isEmpty() ? org.bukkit.Color.fromARGB(150, 8, 10, 18) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         Holo.set(map.get("board"), boardText(p, s));
+        researchHelp(p, s);
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
     }
 
     // ================================================================== text
+
+    /** One-time explainer the first time Research is available (right after the first Prestige). */
+    private void researchHelp(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        if (s.data.settingBool("help.research", false) || !e.meets(s, e.content().researchPoints.unlock())) return;
+        s.data.setting("help.research", "true");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#B98CFF><bold>RESEARCH LAB UNLOCKED"),
+                    Text.mm("<#C9D2E3>Permanent upgrades that survive every Prestige")));
+            for (String line : List.of(
+                    "<#B98CFF><bold>✎ RESEARCH LAB</bold> <#5A6072>— west wall, next to the Upgrade Forge",
+                    "<#C9D2E3>You now earn <#B98CFF>Research Points (✎)</#B98CFF> every second, even while you play normally.",
+                    "<#C9D2E3>Research is <white>never reset</white> by Prestige: it's how each run gets faster.",
+                    "<#8C93A8> • <white>Industrial</white> boosts generators  • <white>Economic</white> cuts costs",
+                    "<#8C93A8> • <white>Automation</white> collects & buys for you  • <white>Quantum</white> boosts resets",
+                    "<#7FE8B6>➜ Follow the arrow: the goal bar points at research you can afford."))
+                p.sendMessage(Text.mm(line));
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1.2f);
+        }, 60L);
+    }
 
     private String lockedAltarText(PlayerSession s) {
         LayerDef l = plugin.engine().content().layers.getFirst();
@@ -682,6 +705,11 @@ public final class HubService {
      */
     private Tip bestTip(PlayerSession s, String goalKey) {
         GameEngine e = plugin.engine();
+        // permanent progress first: research and Energy Shop purchases are cheap, permanent and easy to forget
+        UpgradeDef rp = cheapestAffordable(s, "research");
+        if (rp != null) return new Tip("research " + Text.strip(rp.name()) + " (Research Lab)", "terminal:1", "Research " + Text.strip(rp.name()), rp.id());
+        UpgradeDef shop = cheapestAffordable(s, "prestige_shop");
+        if (shop != null) return new Tip("buy " + Text.strip(shop.name()) + " (Energy Shop)", "terminal:2", "Buy " + Text.strip(shop.name()), shop.id());
         if (goalKey.endsWith("_count")) return new Tip("reset at the Ascension Core", "terminal:2", "Ascension Core", null);
         double income = Math.max(1e-9, s.income().doubleValue());
         double cash = s.data.cash().doubleValue();
@@ -725,6 +753,18 @@ public final class HubService {
         if (best == null) return null;
         if (cash < bestCost && cash + stored >= bestCost)
             return new Tip("collect, then " + best.text(), "station:COLLECTOR", "Collect your cash", best.upgrade());
+        return best;
+    }
+
+    private UpgradeDef cheapestAffordable(PlayerSession s, String tree) {
+        GameEngine e = plugin.engine();
+        UpgradeDef best = null;
+        BigDecimal bestCost = null;
+        for (UpgradeDef u : e.content().tree(tree)) {
+            if (e.upgradeStatus(s, u) != GameEngine.Status.OK) continue;
+            BigDecimal c = e.upgradeCost(s, u);
+            if (bestCost == null || c.compareTo(bestCost) < 0) { best = u; bestCost = c; }
+        }
         return best;
     }
 
