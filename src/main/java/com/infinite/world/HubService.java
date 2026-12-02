@@ -455,7 +455,7 @@ public final class HubService {
                 state.set(i, now);
                 buildAnimation(p, i, now);
             } else if (!now.equals(prev) && !building.contains(p.getUniqueId() + ":" + i)) {
-                if (state.get(i) != null && now.size() > state.get(i).size())
+                if (prev != null && !prev.contains(MachineModel.Part.LOCKED) && !now.contains(MachineModel.Part.LOCKED))
                     p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
                 machines.get(i).apply(plugin, p, state.get(i), now);
                 state.set(i, now);
