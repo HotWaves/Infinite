@@ -215,11 +215,12 @@ public final class Terminal {
             boolean isSel = r != null && sel != null && sel == start + i;
             if (isSel) selRow = r;
             boolean hl = r != null && r.highlight();
-            String txt = r == null ? "" : isSel ? "<#7FD4FF>▸ </#7FD4FF>" + r.text() + "<#7FD4FF> ◂"
-                    : hl ? "<#FFD98A><bold>➜</bold></#FFD98A> " + r.text() + " <#FFD98A><bold>←</bold>" : r.text();
+            // the recommended row always wins over the remembered selection, so it can't be hidden by it
+            String txt = r == null ? "" : hl ? "<#FFD98A><bold>➜</bold></#FFD98A> " + r.text() + " <#FFD98A><bold>←</bold>"
+                    : isSel ? "<#7FD4FF>▸ </#7FD4FF>" + r.text() + "<#7FD4FF> ◂" : r.text();
             Holo.fit(t[i + 1], txt, 0.6f, 3.7);
-            t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(60, 79, 160, 255)
-                    : hl ? org.bukkit.Color.fromARGB(((int) (System.currentTimeMillis() / 500) % 2 == 0) ? 90 : 45, 255, 200, 90)
+            t[i + 1].setBackgroundColor(hl ? org.bukkit.Color.fromARGB(((int) (System.currentTimeMillis() / 500) % 2 == 0) ? 90 : 45, 255, 200, 90)
+                    : isSel ? org.bukkit.Color.fromARGB(60, 79, 160, 255)
                     : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
