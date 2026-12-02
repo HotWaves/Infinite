@@ -304,18 +304,23 @@ public final class Tutorial {
     }
 
     /**
-     * A spectral-arrow item floating in front of the player at chest height, lying flat and turned to point at
-     * the target. The item sprite points up-right, so it is turned -45° to point along +x, laid flat, then yawed.
+     * A spectral-arrow item floating in front of the player at chest height, lying flat and pointing at the
+     * target. It is a standalone display kept in WORLD space with its own yaw/pitch locked to 0, so the
+     * transformation alone decides the direction (riding the player made the client apply the player's
+     * rotation on top, which flipped it). Position glides with teleport interpolation.
+     * The item sprite points up-right, so it is turned -45° to point along +x, laid flat, then yawed.
      */
     private void arrow(Player p, Location target) {
         Vector dir = target.toVector().subtract(p.getLocation().toVector()).setY(0);
         if (dir.lengthSquared() < 0.01) return;
         dir.normalize();
+        Location at = p.getLocation().add(dir.clone().multiply(1.6)).add(0, 0.9, 0);
+        at.setYaw(0);
+        at.setPitch(0);
         ItemDisplay a = arrows.get(p.getUniqueId());
-        if (a == null || !a.isValid() || !p.getPassengers().contains(a)) {
+        if (a == null || !a.isValid() || !a.getWorld().equals(p.getWorld())) {
             if (a != null) a.remove();
-            // the arrow RIDES the player: the client moves it with them, so it never lags or snaps back
-            a = p.getWorld().spawn(p.getLocation(), ItemDisplay.class, d -> {
+            a = p.getWorld().spawn(at, ItemDisplay.class, d -> {
                 d.setItemStack(new ItemStack(Material.SPECTRAL_ARROW));
                 d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 d.setPersistent(false);
@@ -323,28 +328,18 @@ public final class Tutorial {
                 d.setBrightness(new Display.Brightness(15, 15));
                 d.setGlowing(true);
                 d.setGlowColorOverride(Color.fromRGB(255, 217, 138));
+                d.setTeleportDuration(5);
             });
             p.showEntity(plugin, a);
-            p.addPassenger(a);
             arrows.put(p.getUniqueId(), a);
-        }
-        // FIXED item transform turns items 180° (like an item frame), which mirrors the sprite: add π back.
+        } else a.teleport(at);
         // tutorial.arrow-yaw-offset (degrees) in config.yml allows fine-tuning in game without a rebuild.
-        float theta = (float) (Math.atan2(-dir.getZ(), dir.getX()) + Math.PI
+        float theta = (float) (Math.atan2(-dir.getZ(), dir.getX())
                 + Math.toRadians(plugin.getConfig().getDouble("tutorial.arrow-yaw-offset", 0)));
         Quaternionf rot = new Quaternionf().rotateY(theta).rotateX((float) -Math.PI / 2).rotateZ((float) -Math.PI / 4);
-        // offset from the mount point (top of the head) to chest height, 1.8 blocks toward the target
-        Vector3f off = new Vector3f((float) dir.getX() * 1.8f, -0.85f, (float) dir.getZ() * 1.8f);
-        // A passenger display is drawn in its vehicle's frame (it turns with the player's body), so convert
-        // the world-space offset and rotation into that frame, or the arrow ends up pointing backwards.
-        // tutorial.arrow-follow-body: set to false if the arrow drifts when you turn (client not rotating passengers)
-        boolean follow = plugin.getConfig().getBoolean("tutorial.arrow-follow-body", true);
-        Quaternionf toLocal = new Quaternionf().rotateY(follow ? (float) Math.toRadians(p.getBodyYaw()) : 0f);
-        toLocal.transform(off);
-        Quaternionf localRot = new Quaternionf(toLocal).mul(rot);
         a.setInterpolationDelay(0);
-        a.setInterpolationDuration(3);
-        a.setTransformation(new Transformation(off, localRot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
+        a.setInterpolationDuration(5);
+        a.setTransformation(new Transformation(new Vector3f(), rot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
     }
 
     private void hideArrow(Player p) {
