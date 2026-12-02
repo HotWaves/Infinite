@@ -242,11 +242,18 @@ public final class Infinite extends JavaPlugin {
                 engine.tick(s, dt);
                 automation.run(p, s);
                 if (engine.achievementCheckDue(s, dt, achInterval)) {
-                    for (AchievementDef a : engine.checkAchievements(s)) {
+                    List<AchievementDef> got = engine.checkAchievements(s);
+                    if (got.size() == 1) {
+                        AchievementDef a = got.getFirst();
                         p.sendMessage(engine.content().messages.get(a.milestone() ? "milestone" : "achievement",
                                 "name", a.name(), "description", com.infinite.util.Text.escape(a.description())));
-                        actions.sound(p, "minecraft:ui.toast.challenge_complete");
+                    } else if (got.size() > 1) {
+                        // several at once (e.g. after a big purchase): one compact line instead of a wall of text
+                        StringBuilder names = new StringBuilder();
+                        for (AchievementDef a : got) names.append(names.isEmpty() ? "" : "<gray>, ").append(a.name());
+                        p.sendMessage(com.infinite.util.Text.mm("<#FFD45C><bold>✦ " + got.size() + " ACHIEVEMENTS</bold> " + names));
                     }
+                    if (!got.isEmpty()) actions.sound(p, "minecraft:ui.toast.challenge_complete");
                 }
                 if (!s.storageWarned && !engine.autoCollectActive(s) && s.storageCap().signum() > 0
                         && s.data.uncollected().compareTo(s.storageCap()) >= 0) {

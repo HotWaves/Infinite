@@ -78,132 +78,178 @@ public final class MachineModel {
 
     private static Part tier(int lv) { return Part.values()[Part.TIER1.ordinal() + lv - 1]; }
 
-    /** One full model of generator {@code index} at tier {@code lv} (1..4). Sits on the base (y 0.54+). */
+    // tier proportions: inner height, frame radius
+    private static final float[] H = {1.0f, 1.35f, 1.7f, 2.05f};
+    private static final float[] R = {0.5f, 0.6f, 0.7f, 0.8f};
+    private static final float Y0 = 0.54f;   // top of the shared base
+
+    /**
+     * One full model of generator {@code index} at tier {@code lv} (1..4). Every generator shares one clean
+     * chassis that is upgraded each tier (plinth → framed housing → side tanks + gyro ring → crown + beam),
+     * with the generator's own centrepiece inside, scaled to the tier.
+     */
     private void signature(int index, int lv, Material core, Material accent) {
         Part t = tier(lv);
-        float g = 1 + (lv - 1) * 0.18f;            // grows ~18% per tier
-        b(t, Material.POLISHED_BLACKSTONE, 1.3f, 0.12f, 1.3f, 0, 0.54f, 0, false, 0);
+        float h = H[lv - 1], r = R[lv - 1];
+        float floor = Y0 + 0.12f, top = floor + h;
+        Material dark = Material.POLISHED_BLACKSTONE, metal = Material.POLISHED_DEEPSLATE;
+
+        // plinth with a glowing seam
+        oct(t, dark, r + 0.2f, 0.12f, Y0, false, 0);
+        oct(t, accent, r + 0.23f, 0.025f, Y0 + 0.1f, true, 0);
+
+        // frame: 4 slim posts with light bands (tier 2+), top cap
+        if (lv >= 2) {
+            float p = r + 0.06f;
+            for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
+                b(t, metal, 0.12f, h, 0.12f, sx * p, floor, sz * p, false, 0);
+                b(t, accent, 0.15f, 0.04f, 0.15f, sx * p, floor + h * 0.33f, sz * p, true, 0);
+                b(t, accent, 0.15f, 0.04f, 0.15f, sx * p, floor + h * 0.66f, sz * p, true, 0);
+            }
+            oct(t, dark, r + 0.2f, 0.1f, top, false, 0);
+            oct(t, accent, r + 0.23f, 0.025f, top - 0.02f, true, 0);
+        }
+        // side tanks + gyroscope ring (tier 3+)
+        if (lv >= 3) {
+            for (int sx = -1; sx <= 1; sx += 2) {
+                float x = sx * (r + 0.42f);
+                b(t, dark, 0.34f, 0.08f, 0.34f, x, floor - 0.12f, 0, false, 0);
+                b(t, Material.GLASS, 0.28f, h * 0.55f, 0.28f, x, floor - 0.04f, 0, false, 0);
+                b(t, accent, 0.2f, h * 0.45f, 0.2f, x, floor - 0.02f, 0, true, 0);
+                b(t, dark, 0.34f, 0.08f, 0.34f, x, floor - 0.04f + h * 0.55f, 0, false, 0);
+                b(t, metal, 0.24f, 0.08f, 0.08f, sx * (r + 0.2f), floor + h * 0.4f, 0, false, 0); // feed pipe
+            }
+            ring(t, accent, r + 0.18f, floor + h * 0.5f, -1);
+        }
+        // crown: tapered stack, floating gem, beam and halo (tier 4)
+        if (lv >= 4) {
+            oct(t, metal, r * 0.7f, 0.12f, top + 0.1f, false, 0);
+            oct(t, dark, r * 0.45f, 0.12f, top + 0.22f, false, 0);
+            b(t, core, 0.36f, 0.36f, 0.36f, 0, top + 0.6f, 0, 45, true, 1);
+            b(t, Material.END_ROD, 0.08f, 0.9f, 0.08f, 0, top + 1.05f, 0, true, 0);
+            ring(t, accent, r * 0.6f, top + 0.75f, 1);
+        }
+
+        // centrepiece (fits inside radius ~0.75r, from floor to top)
+        float cr = r * 0.75f;
         switch (index) {
-            case 0 -> { // Basic: copper dynamo. More flywheels, then side coils, then a lightning mast.
-                b(t, Material.COPPER_BLOCK, 0.8f * g, 0.6f * g, 0.8f * g, 0, 0.66f, 0, false, 0);
-                for (int k = 0; k < lv; k++) ring(t, k % 2 == 0 ? Material.EXPOSED_COPPER : Material.CUT_COPPER, 0.55f * g, 0.8f + k * 0.22f, k % 2 == 0 ? 1 : -1);
-                float top = 0.66f + 0.6f * g;
-                b(t, Material.REDSTONE_LAMP, 0.3f * g, 0.3f * g, 0.3f * g, 0, top, 0, true, 0);
-                if (lv >= 2) for (int sx = -1; sx <= 1; sx += 2) {
-                    b(t, Material.CUT_COPPER, 0.3f, 0.5f + 0.15f * lv, 0.3f, sx * 0.85f, 0.66f, 0, false, 0);
-                    b(t, Material.REDSTONE_BLOCK, 0.14f, 0.14f, 0.14f, sx * 0.85f, 1.16f + 0.15f * lv, 0, true, 0);
-                }
-                if (lv >= 3) b(t, Material.WEATHERED_COPPER, 0.5f, 0.5f, 0.5f, 0, top + 0.3f * g, 0, 45, false, 1);
-                if (lv >= 4) {
-                    b(t, Material.LIGHTNING_ROD, 0.4f, 1.2f, 0.4f, 0, top + 0.85f, 0, false, 0);
-                    b(t, Material.REDSTONE_LAMP, 0.25f, 0.25f, 0.25f, 0, top + 2.05f, 0, true, 0);
+            case 0 -> { // Copper dynamo: octagonal drum + flywheels
+                oct(t, Material.CUT_COPPER, cr, h * 0.7f, floor, false, 0);
+                for (int k = 0; k < lv; k++) ring(t, Material.EXPOSED_COPPER, cr + 0.08f, floor + 0.15f + k * (h * 0.55f / lv), k % 2 == 0 ? 1 : -1);
+                b(t, Material.REDSTONE_LAMP, cr * 0.8f, cr * 0.8f, cr * 0.8f, 0, floor + h * 0.72f, 0, true, 0);
+            }
+            case 1 -> { // Steam boiler: iron drum, rivet bands, chimneys through the cap
+                oct(t, Material.IRON_BLOCK, cr, h * 0.8f, floor, false, 0);
+                for (int k = 1; k <= 2; k++) oct(t, Material.POLISHED_DEEPSLATE, cr + 0.03f, 0.05f, floor + h * 0.8f * k / 3f, false, 0);
+                b(t, Material.LIGHT_BLUE_STAINED_GLASS, 0.18f, 0.18f, 0.03f, 0, floor + h * 0.45f, cr + 0.02f, true, 0); // gauge
+                int ch = Math.min(4, lv);
+                for (int k = 0; k < ch; k++) {
+                    double a = Math.toRadians(45 + k * 360.0 / Math.max(1, ch));
+                    float x = ch == 1 ? 0 : (float) Math.cos(a) * cr * 0.55f, z = ch == 1 ? 0 : (float) Math.sin(a) * cr * 0.55f;
+                    b(t, Material.BRICKS, 0.16f, h * 0.35f + 0.25f, 0.16f, x, floor + h * 0.8f, z, false, 0);
+                    b(t, Material.CAMPFIRE, 0.2f, 0.16f, 0.2f, x, floor + h * 1.15f + 0.25f, z, true, 0);
                 }
             }
-            case 1 -> { // Steam: boiler. Chimneys multiply and rise; a pressure dome, then a smokestack crown.
-                b(t, Material.IRON_BLOCK, 0.9f * g, 0.7f * g, 0.9f * g, 0, 0.66f, 0, false, 0);
-                b(t, Material.BARREL, 0.7f * g, 0.35f, 0.7f * g, 0, 0.66f + 0.7f * g, 0, false, 0);
-                int chimneys = Math.min(4, lv + 1);
-                for (int k = 0; k < chimneys; k++) {
-                    double a = Math.toRadians(45 + k * 360.0 / chimneys);
-                    float x = (float) Math.cos(a) * 0.75f, z = (float) Math.sin(a) * 0.75f, h = 1.1f + 0.35f * lv;
-                    b(t, Material.BRICKS, 0.28f, h, 0.28f, x, 0.66f, z, false, 0);
-                    b(t, Material.CAMPFIRE, 0.32f, 0.28f, 0.32f, x, 0.66f + h, z, true, 0);
-                }
-                if (lv >= 3) b(t, Material.COPPER_BLOCK, 0.5f, 0.5f, 0.5f, 0, 1.0f + 0.7f * g, 0, 45, false, 0);
-                if (lv >= 4) { b(t, Material.IRON_BARS, 0.9f, 0.6f, 0.9f, 0, 1.7f + 0.7f * g, 0, false, 0); b(t, Material.CAMPFIRE, 0.45f, 0.4f, 0.45f, 0, 2.3f + 0.7f * g, 0, true, 0); }
-            }
-            case 2 -> { // Nuclear: cooling tower gets taller, gains a second tower, then a containment dome.
-                int seg = 3 + lv;
+            case 2 -> { // Nuclear: hyperboloid cooling tower, glowing core in the mouth
+                int seg = 4 + lv;
                 for (int k = 0; k < seg; k++) {
-                    float f = Math.abs(k - seg * 0.6f) / seg;
-                    float w = (0.8f + f * 0.7f) * g * 0.85f;
-                    b(t, Material.WHITE_CONCRETE, w, 0.3f, w, 0, 0.66f + k * 0.3f, 0, false, 0);
+                    float f = (k - seg * 0.65f) / seg;
+                    float w = cr * (0.75f + 1.2f * f * f);
+                    oct(t, Material.WHITE_CONCRETE, w, h / seg, floor + k * h / seg, false, 0);
                 }
-                float top = 0.66f + seg * 0.3f;
-                b(t, Material.YELLOW_CONCRETE, 1.0f * g * 0.85f, 0.06f, 1.0f * g * 0.85f, 0, 0.96f, 0, false, 0);
-                b(t, Material.LIME_STAINED_GLASS, 0.75f * g, 0.04f, 0.75f * g, 0, top, 0, true, 0);
-                b(t, Material.GLOWSTONE, 0.35f + 0.05f * lv, 0.35f + 0.05f * lv, 0.35f + 0.05f * lv, 0, top - 0.4f, 0, true, 1);
-                if (lv >= 2) for (int k = 0; k < 2 + lv; k++) b(t, Material.LIGHT_GRAY_CONCRETE, 0.45f, 0.3f, 0.45f, 0.95f, 0.66f + k * 0.3f, -0.6f, false, 0);
-                if (lv >= 4) b(t, Material.LIME_STAINED_GLASS, 0.9f, 0.9f, 0.9f, 0, top + 0.05f, 0, 45, true, -1);
+                oct(t, Material.YELLOW_CONCRETE, cr * 1.05f, 0.04f, floor + h * 0.12f, false, 0);
+                oct(t, Material.LIME_STAINED_GLASS, cr * 0.7f, 0.03f, top - 0.04f, true, 0);
+                b(t, Material.GLOWSTONE, cr * 0.5f, cr * 0.5f, cr * 0.5f, 0, top - cr * 0.6f, 0, 45, true, 1);
             }
-            case 3 -> { // Plasma: more and wider containment rings; a second core; then a pillar of plasma.
-                b(t, Material.POLISHED_BASALT, 0.5f, 0.5f, 0.5f, 0, 0.66f, 0, false, 0);
-                b(t, Material.MAGMA_BLOCK, 0.5f * g, 0.5f * g, 0.5f * g, 0, 1.3f, 0, 45, true, 1);
-                for (int k = 0; k < lv + 1; k++)
-                    ring(t, k % 2 == 0 ? Material.PINK_STAINED_GLASS : Material.MAGENTA_STAINED_GLASS, (0.55f + 0.12f * k) * g * 0.85f, 1.15f + k * 0.28f, k % 2 == 0 ? 1 : -1);
-                if (lv >= 3) b(t, Material.MAGMA_BLOCK, 0.35f, 0.35f, 0.35f, 0, 2.1f + 0.1f * lv, 0, 45, true, -1);
-                if (lv >= 4) b(t, Material.PINK_STAINED_GLASS, 0.25f, 1.4f, 0.25f, 0, 2.5f, 0, true, 0);
+            case 3 -> { // Plasma: pedestal, magma core, nested glass rings
+                oct(t, Material.POLISHED_BASALT, cr * 0.5f, h * 0.3f, floor, false, 0);
+                b(t, Material.MAGMA_BLOCK, cr * 0.8f, cr * 0.8f, cr * 0.8f, 0, floor + h * 0.45f, 0, 45, true, 1);
+                for (int k = 0; k < lv; k++) ring(t, k % 2 == 0 ? Material.PINK_STAINED_GLASS : Material.MAGENTA_STAINED_GLASS,
+                        cr * (0.85f + 0.12f * k), floor + h * 0.55f + (k - lv / 2f) * 0.12f, k % 2 == 0 ? 1 : -1);
             }
-            case 4 -> { // Antimatter: the cage gets taller and fills with more crystals.
-                float h = 1.2f + 0.3f * lv;
-                b(t, Material.OBSIDIAN, 1.0f * g * 0.9f, 0.2f, 1.0f * g * 0.9f, 0, 0.66f, 0, false, 0);
+            case 4 -> { // Antimatter: suspended crystal stack between emitter plates
+                oct(t, Material.OBSIDIAN, cr, 0.1f, floor, false, 0);
+                oct(t, Material.OBSIDIAN, cr, 0.1f, top - 0.12f, false, 0);
                 for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2)
-                    b(t, Material.END_ROD, 0.12f, h, 0.12f, sx * 0.45f * g, 0.86f, sz * 0.45f * g, true, 0);
-                for (int k = 0; k < lv + 1; k++)
-                    b(t, k % 2 == 0 ? Material.PURPLE_STAINED_GLASS : Material.WHITE_STAINED_GLASS, 0.4f, 0.4f, 0.4f, 0, 1.05f + k * (h - 0.4f) / (lv + 1), 0, 45, true, k % 2 == 0 ? 1 : -1);
-                b(t, Material.OBSIDIAN, 1.0f * g * 0.9f, 0.2f, 1.0f * g * 0.9f, 0, 0.86f + h, 0, false, 0);
-                if (lv >= 4) b(t, Material.END_ROD, 0.15f, 1.0f, 0.15f, 0, 1.06f + h, 0, true, 0);
+                    b(t, Material.END_ROD, 0.06f, h - 0.2f, 0.06f, sx * cr * 0.6f, floor + 0.1f, sz * cr * 0.6f, true, 0);
+                int n = lv + 1;
+                for (int k = 0; k < n; k++) b(t, k % 2 == 0 ? Material.PURPLE_STAINED_GLASS : Material.WHITE_STAINED_GLASS, cr * 0.55f, cr * 0.55f, cr * 0.55f,
+                        0, floor + 0.15f + k * (h - 0.5f) / n, 0, 45, true, k % 2 == 0 ? 1 : -1);
             }
-            case 5 -> { // Gravity Well: the mass grows, more shards orbit, then an event-horizon disc.
-                b(t, Material.SCULK_CATALYST, 0.7f, 0.4f, 0.7f, 0, 0.66f, 0, false, 0);
-                b(t, Material.BLACK_CONCRETE, 0.65f * g, 0.65f * g, 0.65f * g, 0, 1.2f, 0, 45, false, 1);
-                b(t, Material.BLACK_STAINED_GLASS, 0.85f * g, 0.85f * g, 0.85f * g, 0, 1.1f, 0, false, 0);
-                int shards = 2 + lv * 2;
-                for (int k = 0; k < shards; k++) {
-                    double a = Math.toRadians(k * 360.0 / shards);
-                    float r = 0.75f + 0.08f * lv;
-                    b(t, Material.CRYING_OBSIDIAN, 0.18f, 0.18f, 0.18f, (float) Math.cos(a) * r, 1.35f + (k % 2) * 0.35f, (float) Math.sin(a) * r, true, -1);
-                }
-                if (lv >= 3) ring(t, Material.PURPLE_STAINED_GLASS, 1.0f, 1.55f, 1);
-                if (lv >= 4) b(t, Material.BLACK_STAINED_GLASS, 2.1f, 0.03f, 2.1f, 0, 1.55f, 0, 45, false, -1);
-            }
-            case 6 -> { // Stellar Forge: the sun grows and gains more Dyson rings, then solar flares.
-                b(t, Material.GOLD_BLOCK, 0.6f, 0.3f, 0.6f, 0, 0.66f, 0, false, 0);
-                b(t, Material.SHROOMLIGHT, 0.7f * g, 0.7f * g, 0.7f * g, 0, 1.25f, 0, 45, true, 1);
-                for (int k = 0; k < lv; k++)
-                    ring(t, k % 2 == 0 ? Material.GOLD_BLOCK : Material.YELLOW_STAINED_GLASS, (0.7f + 0.13f * k) * g * 0.85f, 1.3f + k * 0.18f, k % 2 == 0 ? -1 : 1);
-                if (lv >= 4) for (int k = 0; k < 4; k++) {
-                    double a = Math.toRadians(k * 90 + 45);
-                    b(t, Material.ORANGE_STAINED_GLASS, 0.15f, 0.5f, 0.15f, (float) Math.cos(a) * 0.75f, 2.1f, (float) Math.sin(a) * 0.75f, true, 1);
+            case 5 -> { // Gravity well: dark sphere in a glass shell, orbiting shards
+                oct(t, Material.SCULK_CATALYST, cr * 0.6f, 0.25f, floor, false, 0);
+                b(t, Material.BLACK_CONCRETE, cr * 0.9f, cr * 0.9f, cr * 0.9f, 0, floor + h * 0.4f, 0, 45, false, 1);
+                oct(t, Material.BLACK_STAINED_GLASS, cr * 0.95f, cr * 1.4f, floor + h * 0.4f - cr * 0.2f, false, 0);
+                int n = 2 + lv * 2;
+                for (int k = 0; k < n; k++) {
+                    double a = Math.toRadians(k * 360.0 / n);
+                    b(t, Material.CRYING_OBSIDIAN, 0.12f, 0.12f, 0.12f, (float) Math.cos(a) * (cr + 0.2f), floor + h * 0.55f + (k % 2) * 0.15f, (float) Math.sin(a) * (cr + 0.2f), true, -1);
                 }
             }
-            case 7 -> { // Void Engine: the monolith rises and splits; shards multiply into a halo.
-                float h = 1.4f + 0.3f * lv;
-                b(t, Material.CRYING_OBSIDIAN, 0.5f, h, 0.3f, 0, 0.66f, 0, true, 0);
-                if (lv >= 2) for (int sx = -1; sx <= 1; sx += 2) b(t, Material.OBSIDIAN, 0.3f, h * 0.6f, 0.25f, sx * 0.55f, 0.66f, 0, false, 0);
-                int shards = 2 + lv;
-                for (int k = 0; k < shards; k++) {
-                    double a = Math.toRadians(k * 360.0 / shards);
-                    b(t, Material.AMETHYST_BLOCK, 0.16f, 0.3f, 0.16f, (float) Math.cos(a) * 0.8f, 1.1f + k * 0.18f, (float) Math.sin(a) * 0.8f, true, 1);
-                }
-                b(t, Material.BLACK_STAINED_GLASS, 0.8f * g, 0.04f, 0.8f * g, 0, 0.7f + h, 0, 45, false, 1);
+            case 6 -> { // Stellar forge: a sun in golden Dyson rings
+                oct(t, Material.GOLD_BLOCK, cr * 0.5f, 0.2f, floor, false, 0);
+                b(t, Material.SHROOMLIGHT, cr, cr, cr, 0, floor + h * 0.35f, 0, 45, true, 1);
+                for (int k = 0; k < lv; k++) ring(t, k % 2 == 0 ? Material.GOLD_BLOCK : Material.YELLOW_STAINED_GLASS, cr * (1.0f + 0.1f * k), floor + h * 0.55f + (k - lv / 2f) * 0.1f, k % 2 == 0 ? -1 : 1);
             }
-            case 8 -> { // Chrono Dynamo: the clock tower grows a storey per tier, then a spinning gear crown.
-                float h = 1.2f + 0.35f * lv;
-                b(t, Material.DARK_OAK_PLANKS, 0.8f, h, 0.6f, 0, 0.66f, 0, false, 0);
-                float face = 0.66f + h - 0.5f;
-                b(t, Material.YELLOW_STAINED_GLASS, 0.6f, 0.6f, 0.04f, 0, face - 0.3f, 0.31f, true, 0);
-                b(t, Material.GOLD_BLOCK, 0.04f, 0.26f, 0.05f, 0, face, 0.33f, true, 0);
-                b(t, Material.GOLD_BLOCK, 0.2f, 0.04f, 0.05f, 0.08f, face - 0.02f, 0.33f, true, 0);
-                b(t, Material.IRON_CHAIN, 0.2f, 0.6f, 0.2f, 0, 0.9f, 0.4f, false, 0);
-                b(t, Material.GOLD_BLOCK, 0.2f, 0.2f, 0.06f, 0, 0.8f, 0.42f, true, 0);
-                b(t, Material.DARK_OAK_SLAB, 1.0f, 0.3f, 0.8f, 0, 0.66f + h, 0, false, 0);
-                if (lv >= 2) for (int sx = -1; sx <= 1; sx += 2) b(t, Material.STRIPPED_DARK_OAK_LOG, 0.25f, h * 0.7f, 0.25f, sx * 0.6f, 0.66f, -0.2f, false, 0);
-                if (lv >= 3) ring(t, Material.GOLD_BLOCK, 0.5f, 0.96f + h, 1);
-                if (lv >= 4) b(t, Material.GOLD_BLOCK, 0.3f, 0.3f, 0.3f, 0, 1.2f + h, 0, 45, true, -1);
-            }
-            default -> { // Infinity Engine: more rainbow rings, a larger star, then an orbiting crown.
-                b(t, Material.PRISMARINE_BRICKS, 0.6f, 0.3f, 0.6f, 0, 0.66f, 0, false, 0);
-                b(t, Material.SEA_LANTERN, 0.5f * g, 0.5f * g, 0.5f * g, 0, 1.3f, 0, 45, true, 1);
-                Material[] rainbow = {Material.LIGHT_BLUE_STAINED_GLASS, Material.MAGENTA_STAINED_GLASS, Material.LIME_STAINED_GLASS, Material.YELLOW_STAINED_GLASS, Material.PINK_STAINED_GLASS};
-                for (int k = 0; k < lv + 1; k++) ring(t, rainbow[k % rainbow.length], (0.85f - 0.1f * k) * g * 0.9f, 1.2f + k * 0.28f, k % 2 == 0 ? 1 : -1);
-                b(t, core, 0.25f, 0.25f, 0.25f, 0, 1.6f + lv * 0.3f, 0, 45, true, -1);
-                if (lv >= 4) for (int k = 0; k < 6; k++) {
-                    double a = Math.toRadians(k * 60);
-                    b(t, rainbow[k % rainbow.length], 0.16f, 0.16f, 0.16f, (float) Math.cos(a) * 1.05f, 2.4f, (float) Math.sin(a) * 1.05f, true, 1);
+            case 7 -> { // Void engine: monolith with flanking slabs and a shard halo
+                b(t, Material.CRYING_OBSIDIAN, cr * 0.55f, h * 0.9f, cr * 0.35f, 0, floor, 0, true, 0);
+                for (int sx = -1; sx <= 1; sx += 2) b(t, Material.OBSIDIAN, cr * 0.3f, h * 0.6f, cr * 0.3f, sx * cr * 0.65f, floor, 0, false, 0);
+                int n = 3 + lv;
+                for (int k = 0; k < n; k++) {
+                    double a = Math.toRadians(k * 360.0 / n);
+                    b(t, Material.AMETHYST_BLOCK, 0.1f, 0.2f, 0.1f, (float) Math.cos(a) * (cr + 0.1f), floor + h * 0.75f, (float) Math.sin(a) * (cr + 0.1f), true, 1);
                 }
+            }
+            case 8 -> { // Chrono dynamo: clock column with a lit face and counter-rotating gears
+                oct(t, Material.DARK_OAK_PLANKS, cr * 0.7f, h * 0.85f, floor, false, 0);
+                b(t, Material.YELLOW_STAINED_GLASS, cr * 0.9f, cr * 0.9f, 0.03f, 0, floor + h * 0.45f, cr * 0.72f, true, 0);
+                b(t, Material.GOLD_BLOCK, 0.03f, cr * 0.4f, 0.04f, 0, floor + h * 0.45f + cr * 0.45f, cr * 0.74f, true, 0);
+                for (int k = 0; k < lv; k++) ring(t, Material.GOLD_BLOCK, cr * (0.85f + 0.1f * k), floor + h * (0.2f + 0.2f * k), k % 2 == 0 ? 1 : -1);
+            }
+            default -> { // Infinity engine: star core inside rainbow rings
+                Material[] rainbow = {Material.LIGHT_BLUE_STAINED_GLASS, Material.MAGENTA_STAINED_GLASS, Material.LIME_STAINED_GLASS, Material.YELLOW_STAINED_GLASS};
+                oct(t, Material.PRISMARINE_BRICKS, cr * 0.5f, 0.2f, floor, false, 0);
+                b(t, Material.SEA_LANTERN, cr * 0.75f, cr * 0.75f, cr * 0.75f, 0, floor + h * 0.4f, 0, 45, true, 1);
+                for (int k = 0; k < lv; k++) ring(t, rainbow[k], cr * (1.0f - 0.08f * k), floor + h * (0.3f + 0.15f * k), k % 2 == 0 ? 1 : -1);
             }
         }
+    }
+
+    /** Octagonal prism (two boxes, one turned 45°) of radius {@code r}, height {@code h}, bottom at {@code y}. */
+    private void oct(Part p, Material m, float r, float h, float y, boolean glow, int spin) {
+        float side = r * 1.414f * 0.92f;
+        // split tall prisms into near-cube segments so textures are not stretched
+        int segs = Math.max(1, Math.round(h / Math.max(0.05f, side)));
+        float sh = h / segs;
+        for (int k = 0; k < segs; k++) {
+            float yy = y + k * sh;
+            b(p, m, side, sh, side, 0, yy, 0, glow, spin);
+            add(p, yawBox(m, side, sh, side, yy, glow), spin);
+        }
+    }
+
+    private BlockDisplay yawBox(Material m, float sx, float sy, float sz, float y, boolean glow) {
+        Location at = c.clone();
+        at.setPitch(0);
+        at.setYaw(0);
+        return w.spawn(at, BlockDisplay.class, d -> {
+            d.setBlock(m.createBlockData());
+            org.joml.Quaternionf q = new org.joml.Quaternionf().rotateY((float) Math.PI / 4);
+            org.joml.Vector3f half = q.transform(new org.joml.Vector3f(sx / 2f, 0, sz / 2f));
+            d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-half.x, y, -half.z), q, new org.joml.Vector3f(sx, sy, sz), new org.joml.Quaternionf()));
+            d.setPersistent(false);
+            d.setVisibleByDefault(false);
+            d.setViewRange(1.2f);
+            d.setShadowRadius(0);
+            if (glow) d.setBrightness(new Display.Brightness(15, 15));
+            d.setTeleportDuration(40);
+        });
+    }
+
+    private void add(Part p, BlockDisplay d, int spin) {
+        parts.get(p).add(d);
+        if (spin > 0) spinCw.add(d);
+        else if (spin < 0) spinCcw.add(d);
     }
 
     private void ring(Part part, Material m, float r, float y, int spin) {

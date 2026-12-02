@@ -326,8 +326,8 @@ public final class TerminalContent {
                 new Tab("Cosmos", s -> s.data.counterLong("singularity_count") > 0, (p, s) -> cosmicRows(s)),
                 new Tab("Settings", null, (p, s) -> List.of(
                         new Row((s.data.settingBool("hud", true) ? GOOD + "● " : BAD + "○ ") + LABEL + "Sidebar HUD", (pl, left, sneak) -> { if (!left) plugin.hud().toggle(pl); }),
-                        new Row((s.data.settingBool("chat.purchases", true) ? GOOD + "● " : BAD + "○ ") + LABEL + "Purchase messages in chat",
-                                (pl, left, sneak) -> { if (!left) s.data.setting("chat.purchases", Boolean.toString(!s.data.settingBool("chat.purchases", true))); }),
+                        new Row((s.data.settingBool("chat.purchases", false) ? GOOD + "● " : BAD + "○ ") + LABEL + "Purchase messages in chat",
+                                (pl, left, sneak) -> { if (!left) s.data.setting("chat.purchases", Boolean.toString(!s.data.settingBool("chat.purchases", false))); }),
                         new Row((s.data.settingBool("hide.maxed", false) ? GOOD + "● " : BAD + "○ ") + LABEL + "Hide maxed upgrades",
                                 (pl, left, sneak) -> { if (!left) s.data.setting("hide.maxed", Boolean.toString(!s.data.settingBool("hide.maxed", false))); }))));
     }

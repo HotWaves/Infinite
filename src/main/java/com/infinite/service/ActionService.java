@@ -74,7 +74,6 @@ public final class ActionService {
         if (u == null) return;
         report(p, r, u.name(), u.currency(), () -> send(p, "purchase-upgrade", "name", u.name(), "level", String.valueOf(s.data.level(id)),
                 "cost", u.currency().symbol + NumberFormatter.format(r.cost())));
-        if (r.status() == Status.NOT_ENOUGH) error(p, "not-enough", "currency", u.currency().display, "cost", NumberFormatter.format(engine().upgradeCost(s, u)));
     }
 
     public void buyCosmic(Player p, String id, long qty) {
@@ -87,15 +86,16 @@ public final class ActionService {
                 "cost", "✦" + NumberFormatter.format(r.cost())));
     }
 
+    /**
+     * Purchase feedback. The holograms already show the new level/price, so chat stays quiet: purchase
+     * messages only appear if the player enabled "Purchase messages in chat", and failures just play a sound.
+     */
     private void report(Player p, Purchase r, String name, Currency c, Runnable ok) {
-        switch (r.status()) {
-            case OK -> { ok.run(); sound(p, plugin.theme().purchaseSound()); }
-            case NOT_ENOUGH -> { if (c != null && r.cost().signum() > 0) error(p, "not-enough", "currency", c.display, "cost", NumberFormatter.format(r.cost())); }
-            case LOCKED -> error(p, "locked");
-            case MAXED -> error(p, "maxed");
-            case PREREQUISITE -> error(p, "prerequisite");
-            default -> sound(p, plugin.theme().errorSound());
-        }
+        if (r.status() == Status.OK) {
+            PlayerSession s = session(p);
+            if (s != null && s.data.settingBool("chat.purchases", false)) ok.run();
+            sound(p, plugin.theme().purchaseSound());
+        } else sound(p, plugin.theme().errorSound());
     }
 
     public void collect(Player p) {
