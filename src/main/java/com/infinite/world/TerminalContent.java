@@ -53,11 +53,19 @@ public final class TerminalContent {
             if (focus != null && !u.id().equals(focus) && s.data.level(u.id()) == 0) continue;
             GameEngine.Status st = e().upgradeStatus(s, u);
             if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE) { hidden++; continue; }
+            if (e().autoCollectActive(s) && st != GameEngine.Status.MAXED && collectorOnly(u)) continue;   // useless with auto-collect
             rows.add(upgradeRow(s, u));
         }
         if (rows.isEmpty()) rows.add(Row.info(LABEL + (focus != null ? "Follow the tutorial to unlock this board." : "Nothing here yet.")));
         if (hidden > 0 && focus == null) rows.add(Row.info(DIM + "+" + hidden + " more unlock as you progress"));
         return rows;
+    }
+
+    /** Upgrades that only improve the Collector (storage size, manual-collect bonus). */
+    private static boolean collectorOnly(UpgradeDef u) {
+        if (u.effects().isEmpty()) return false;
+        for (Effect ef : u.effects()) if (!ef.stat().startsWith("storage.") && !ef.stat().startsWith("collect.")) return false;
+        return true;
     }
 
     private Row upgradeRow(PlayerSession s, UpgradeDef u) {
