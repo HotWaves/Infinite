@@ -226,14 +226,21 @@ public final class Terminal {
         if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
         lastRows.put(p.getUniqueId(), shown);
         Holo.fit(t[0], title + "\n<#8C93A8><italic>" + subtitle, 0.7f, 3.7);
+        // which other tab holds the recommended upgrade (shown in gold so the player knows where to go)
+        int hlTab = -1;
+        for (int ti = 0; ti < vis.size() && hlTab < 0; ti++) {
+            if (ti == st[0]) continue;
+            for (Row r : vis.get(ti).rows().apply(p, s)) if (r.highlight()) { hlTab = ti; break; }
+        }
         StringBuilder tabsLine = new StringBuilder();
         for (int i = 0; i < vis.size(); i++) {
             if (i > 0) tabsLine.append(" <#2A2F3C>│ ");
             String n = Text.strip(vis.get(i).name());
             boolean done = vis.get(i).done() != null && vis.get(i).done().test(s);
             int fresh = vis.get(i).fresh() == null ? 0 : vis.get(i).fresh().applyAsInt(s);
-            String col = done ? "<#7FE8B6>" : i == st[0] ? "<#4FD8FF>" : "<#5A6072>";
-            tabsLine.append(i == st[0] ? col + "<bold>" + n + "</bold>" : col + n).append(done ? " ✔" : "");
+            boolean suggested = i == hlTab;
+            String col = suggested ? "<#FFD98A>" : done ? "<#7FE8B6>" : i == st[0] ? "<#4FD8FF>" : "<#5A6072>";
+            tabsLine.append(i == st[0] ? col + "<bold>" + n + "</bold>" : col + (suggested ? "➜ " : "") + n).append(done && !suggested ? " ✔" : "");
             if (fresh > 0 && i != st[0]) tabsLine.append(" <#FF9EE6><bold>+").append(fresh).append(" NEW</bold>");
         }
         // the highlighted (recommended) row lives on another tab or page: say where

@@ -188,8 +188,10 @@ class BalanceSim {
         System.out.println("===== SUMMARY (6h) =====\n" + summary(ACTIVE, active) + summary(AVERAGE, average) + summary(CASUAL, casual) + paths);
         assertTrue(active.tenBasics > 0 && active.tenBasics <= 25, "10 basics took " + active.tenBasics + "s");
         assertTrue(active.firstUpgrade > 0 && active.firstUpgrade <= 45, "first upgrade at " + active.firstUpgrade + "s");
-        assertTrue(active.firstPrestige >= 12 * 60 && active.firstPrestige <= 30 * 60, "active first prestige at " + active.firstPrestige + "s");
-        assertTrue(average.firstPrestige > 0 && average.firstPrestige <= 45 * 60, "average first prestige at " + average.firstPrestige + "s");
+        // prestige unlocks at $15M lifetime: a quick first reset, the run-up to Ascension is the longer goal
+        assertTrue(active.firstPrestige >= 2 * 60 && active.firstPrestige <= 12 * 60, "active first prestige at " + active.firstPrestige + "s");
+        assertTrue(average.firstPrestige > 0 && average.firstPrestige <= 20 * 60, "average first prestige at " + average.firstPrestige + "s");
+        assertTrue(active.firstAscension >= 15 * 60 && active.firstAscension <= 90 * 60, "active first ascension at " + active.firstAscension + "s");
     }
 
     /** 100 simulated hours per profile; run with -Dinfinite.longsim=true (slow). */

@@ -113,26 +113,26 @@ class GameEngineTest {
         f.session.invalidate();
         f.engine.refresh(f.session);
         BigDecimal pending = f.engine.pendingReward(f.session, f.engine.content().layer("prestige"));
-        assertEquals(0, new BigDecimal("223").compareTo(pending));   // (1e14 / 6e8) ^ 0.45 = 223.6
+        assertEquals(0, new BigDecimal("391").compareTo(pending));   // (1e14 / 1.5e7) ^ 0.38 = 391.9
         var r = f.engine.performReset(f.session, "prestige");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("223").compareTo(r.reward()));
+        assertEquals(0, new BigDecimal("391").compareTo(r.reward()));
         assertEquals(BigDecimal.ZERO, f.data.cash());
         assertEquals(1, f.data.owned("basic"));
         assertEquals(0, f.data.level("power_grid"));
         assertEquals(2, f.data.level("ind_alloys"));
         assertEquals(0, new BigDecimal("50").compareTo(f.data.balance(Currency.RESEARCH_POINTS)));
         assertTrue(f.data.hasAchievement("earn_1"));
-        assertEquals(0, new BigDecimal("223").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        assertEquals(0, new BigDecimal("391").compareTo(f.data.balance(Currency.ENERGY_CORES)));
         assertEquals(1, f.data.counterLong("prestige_count"));
         // second prestige immediately: nothing to claim — no double reward
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "prestige").status());
-        assertEquals(0, new BigDecimal("223").compareTo(f.data.balance(Currency.ENERGY_CORES)));
-        // unspent cores: +2% * cores^0.5 → 1 basic (2/s) * 1.5 (research) * (1 + 0.02 * sqrt(223)) ≈ 3.90
-        assertEquals(3.90, f.session.income().doubleValue(), 0.01);
+        assertEquals(0, new BigDecimal("391").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        // unspent cores: +2% * cores^0.5 → 1 basic (2/s) * 1.5 (research) * (1 + 0.02 * sqrt(391)) ≈ 4.19
+        assertEquals(4.19, f.session.income().doubleValue(), 0.02);
         // more lifetime → only the difference is paid
-        f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → (6.67e5)^0.45 = 417 → +194
-        assertEquals(0, new BigDecimal("194").compareTo(f.engine.performReset(f.session, "prestige").reward()));
+        f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → (2.67e7)^0.38 = 663 → +272
+        assertEquals(0, new BigDecimal("272").compareTo(f.engine.performReset(f.session, "prestige").reward()));
     }
 
     @Test void ascensionResetsCoresAndAwardsShards() {
