@@ -55,8 +55,8 @@ public final class Infinite extends JavaPlugin {
     private int hudCounter;
 
     /** Bump when the bundled balance changes so existing servers receive it (old files are backed up). */
-    private static final int CONTENT_VERSION = 3;
-    private static final List<String> BALANCE_FILES = List.of("generators.yml", "upgrades.yml", "prestige.yml", "research.yml");
+    private static final int CONTENT_VERSION = 4;
+    private static final List<String> BALANCE_FILES = List.of("generators.yml", "upgrades.yml", "prestige.yml", "research.yml", "specializations.yml");
 
     /**
      * Server copies of the YAML files are never overwritten by a new jar, so balance changes would never

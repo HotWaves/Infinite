@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * reward is worth it. Asserts the pacing targets so balance regressions fail the build.
  */
 class BalanceSim {
-    record Profile(String name, int actEvery, int collectEvery) {}
-    static final Profile ACTIVE = new Profile("active", 2, 5), AVERAGE = new Profile("average", 10, 20), CASUAL = new Profile("casual", 30, 60);
+    record Profile(String name, int actEvery, int collectEvery, String focus) {}
+    static final Profile ACTIVE = new Profile("active", 2, 5, "industrial"), AVERAGE = new Profile("average", 10, 20, "efficiency"), CASUAL = new Profile("casual", 30, 60, "automation");
 
     static final class Result {
         final StringBuilder log = new StringBuilder();
@@ -51,7 +51,8 @@ class BalanceSim {
             if (t % pr.collectEvery() == 0) e.collect(f.session);
             if (t % pr.actEvery() != 0) continue;
             boolean bought = false;
-            for (String tree : List.of("upgrades", "prestige_shop", "research", "quantum", "reality")) {
+            if (e.specUnlocked(f.session) && e.specFocus(f.session) == null) e.setSpecFocus(f.session, pr.focus());
+            for (String tree : List.of("upgrades", "specialization", "prestige_shop", "research", "quantum", "reality")) {
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {
@@ -131,8 +132,8 @@ class BalanceSim {
     }
 
     static String summary(Profile p, Result r) {
-        return String.format("%-8s 10basics=%s firstUpgrade=%s prestige=%s ascension=%s 2ndAsc=%s singularity=%s | prestiges=%d asc=%d sing=%d | longest wall %s at %s%n",
-                p.name(), d(r.tenBasics), d(r.firstUpgrade), d(r.firstPrestige), d(r.firstAscension), d(r.secondAscension), d(r.firstSingularity),
+        return String.format("%-8s(%s) 10basics=%s firstUpgrade=%s prestige=%s ascension=%s 2ndAsc=%s singularity=%s | prestiges=%d asc=%d sing=%d | longest wall %s at %s%n",
+                p.name(), p.focus().substring(0, 3), d(r.tenBasics), d(r.firstUpgrade), d(r.firstPrestige), d(r.firstAscension), d(r.secondAscension), d(r.firstSingularity),
                 r.prestiges, r.ascensions, r.singularities, d(r.longestWall), d(r.wallAt));
     }
 
@@ -143,7 +144,12 @@ class BalanceSim {
         Result average = run(AVERAGE, 6, false);
         Result casual = run(CASUAL, 6, false);
         System.out.println("===== ACTIVE TIMELINE =====\n" + active.log);
-        System.out.println("===== SUMMARY (6h) =====\n" + summary(ACTIVE, active) + summary(AVERAGE, average) + summary(CASUAL, casual));
+        StringBuilder paths = new StringBuilder("===== SAME PLAYER, EACH FOCUS (6h) =====\n");
+        for (String focus : List.of("industrial", "efficiency", "automation")) {
+            Profile p = new Profile("active", 2, 5, focus);
+            paths.append(summary(p, focus.equals("industrial") ? active : run(p, 6, false)));
+        }
+        System.out.println("===== SUMMARY (6h) =====\n" + summary(ACTIVE, active) + summary(AVERAGE, average) + summary(CASUAL, casual) + paths);
         assertTrue(active.tenBasics > 0 && active.tenBasics <= 25, "10 basics took " + active.tenBasics + "s");
         assertTrue(active.firstUpgrade > 0 && active.firstUpgrade <= 45, "first upgrade at " + active.firstUpgrade + "s");
         assertTrue(active.firstPrestige >= 12 * 60 && active.firstPrestige <= 30 * 60, "active first prestige at " + active.firstPrestige + "s");

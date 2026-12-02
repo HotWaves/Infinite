@@ -102,12 +102,82 @@ public final class GameEngine {
     public StatSheet computeStats(PlayerData d) {
         GameContent c = content;
         StatSheet s = new StatSheet();
+        String focus = d.settingOr(SPEC_FOCUS, "");
+        double bonus = c.specSettings.focusBonus();
         for (Map.Entry<String, Integer> e : d.upgrades().entrySet()) {
             UpgradeDef u = c.upgradeById.get(e.getKey());
             if (u == null) continue;
-            for (Effect ef : u.effects()) s.apply(ef, e.getValue());
+            boolean focused = u.tree().equals(SPEC_TREE) && focus.equals(u.branch());
+            for (Effect ef : u.effects()) s.apply(focused ? focusScaled(ef, bonus) : ef, e.getValue());
         }
         return s;
+    }
+
+    // ============================================================================ specializations
+
+    public static final String SPEC_TREE = "specialization";
+    public static final String SPEC_FOCUS = "spec.focus";
+
+    /**
+     * Focus-path effects are stronger: ADD x(1+bonus); MULT ^(1+bonus) when it is a boost (&gt; 1) or a discount
+     * (&lt; 1 on a cost stat). Penalties (cost MULT &gt; 1) are NOT amplified. Flags are unchanged.
+     */
+    static Effect focusScaled(Effect ef, double bonus) {
+        return switch (ef.mode()) {
+            case FLAG -> ef;
+            case ADD -> new Effect(ef.stat(), Effect.Mode.ADD, ef.value() * (1 + bonus));
+            case MULT -> {
+                boolean penalty = ef.stat().startsWith("cost.") ? ef.value() > 1 : ef.value() < 1;
+                yield penalty ? ef : new Effect(ef.stat(), Effect.Mode.MULT, Math.pow(ef.value(), 1 + bonus));
+            }
+        };
+    }
+
+    public boolean specUnlocked(PlayerSession s) { return meets(s, content.specSettings.unlock()); }
+
+    /** Chosen focus path id, or null. */
+    public String specFocus(PlayerSession s) {
+        String f = s.data.settingOr(SPEC_FOCUS, "");
+        return content.specPaths.containsKey(f) ? f : null;
+    }
+
+    /** Cores spent on specialization nodes (what a refocus refunds from). */
+    public BigDecimal specSpent(PlayerSession s) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (UpgradeDef u : content.tree(SPEC_TREE)) {
+            int lvl = s.data.level(u.id());
+            for (int k = 0; k < lvl; k++) total = BigMath.add(total, Economy.upgradeCost(u, k, specCostMultiplier(s.data, u)));
+        }
+        return total;
+    }
+
+    /** Refund a change of focus would give right now. */
+    public BigDecimal refocusRefund(PlayerSession s) {
+        return BigMath.normalize(BigMath.mul(specSpent(s), BigMath.of(content.specSettings.refocusRefund()))).setScale(0, java.math.RoundingMode.FLOOR);
+    }
+
+    /**
+     * Sets the focus path. The first choice is free; changing it resets every specialization node and refunds
+     * refocus-refund of the cores spent. Returns OK, LOCKED (not unlocked), INVALID (unknown/same path).
+     */
+    public Status setSpecFocus(PlayerSession s, String path) {
+        if (!specUnlocked(s)) return Status.LOCKED;
+        if (path == null || !content.specPaths.containsKey(path) || path.equals(specFocus(s))) return Status.INVALID;
+        if (specFocus(s) != null) {
+            BigDecimal refund = refocusRefund(s);
+            for (UpgradeDef u : content.tree(SPEC_TREE)) s.data.level(u.id(), 0);
+            if (refund.signum() > 0) s.data.addBalance(Currency.ENERGY_CORES, refund);
+            s.data.incCounter("spec_refocus_count");
+        }
+        s.data.setting(SPEC_FOCUS, path);
+        s.statsDirty = true;
+        refresh(s);
+        return Status.OK;
+    }
+
+    private BigDecimal specCostMultiplier(PlayerData d, UpgradeDef u) {
+        String focus = d.settingOr(SPEC_FOCUS, "");
+        return !focus.isEmpty() && !focus.equals(u.branch()) ? BigMath.of(content.specSettings.offPathCost()) : BigDecimal.ONE;
     }
 
     /** Rebuilds stats if needed and recomputes income. Cheap enough to run every production tick. */
@@ -124,7 +194,8 @@ public final class GameEngine {
         PlayerData d = s.data;
         StatSheet st = s.stats;
         BigDecimal raw = BigDecimal.ZERO;
-        double synergy = st.additive("quantum.synergy");
+        double synergy = st.additive("quantum.synergy") + st.additive("spec.chain");
+        double milestoneBonus = st.additive("spec.milestone");
         long prevOwned = 0;
         s.generatorIncome.clear();
         for (GeneratorDef g : c.generators) {
@@ -133,7 +204,7 @@ public final class GameEngine {
             if (synergy > 0 && prevOwned > 0) {
                 typeMult = BigMath.mul(typeMult, BigMath.of(1 + synergy * Math.floor(prevOwned / 10.0)));
             }
-            BigDecimal out = Economy.generatorOutput(g, owned, typeMult);
+            BigDecimal out = Economy.generatorOutput(g, owned, typeMult, milestoneBonus);
             if (out.signum() > 0) s.generatorIncome.put(g.id(), out);
             raw = BigMath.add(raw, out);
             prevOwned = owned;
@@ -168,6 +239,8 @@ public final class GameEngine {
             BigDecimal effective = exp == 1 ? cores : BigMath.powReal(cores, exp);
             m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(effective, BigMath.of(perCore))));
         }
+        double automated = st.additive("spec.automated");
+        if (automated > 0 && st.has("unlock.auto_buy")) m = BigMath.mul(m, BigMath.of(1 + automated));
         BigDecimal dm = d.balance(Currency.DARK_MATTER);
         if (dm.signum() > 0) m = BigMath.mul(m, Economy.dimensionalMultiplier(dm, dimensionExponent(s)));
         double momentum = st.additive("quantum.momentum");
@@ -299,6 +372,8 @@ public final class GameEngine {
             qty = Math.min(qty, room);
         }
         BigDecimal cost = Economy.bulkCost(g, owned, qty, mult);
+        double bulk = Math.min(0.4, s.stats.additive("spec.bulk_discount"));
+        if (bulk > 0 && qty >= 10) cost = BigMath.normalize(BigMath.mul(cost, BigMath.of(1 - bulk)));
         return new Purchase(s.data.cash().compareTo(cost) >= 0 ? Status.OK : Status.NOT_ENOUGH, qty, cost);
     }
 
@@ -313,6 +388,8 @@ public final class GameEngine {
         if (!s.data.trySpend(Currency.CASH, q.cost())) return new Purchase(Status.NOT_ENOUGH, q.quantity(), q.cost());
         s.data.owned(g.id(), s.data.owned(g.id()) + q.quantity());
         s.data.addCounter(PlayerData.C_PURCHASES, BigDecimal.valueOf(q.quantity()));
+        double refund = Math.min(0.5, s.stats.additive("spec.refund"));
+        if (refund > 0) s.data.addBalance(Currency.CASH, BigMath.normalize(BigMath.mul(q.cost(), BigMath.of(refund))));   // not counted as earnings
         recomputeIncome(s);
         return q;
     }
@@ -320,7 +397,8 @@ public final class GameEngine {
     // ============================================================================ upgrades (all trees)
 
     public BigDecimal upgradeCostMultiplier(PlayerSession s, UpgradeDef u) {
-        return s.stats.multiplier("cost." + u.tree());
+        BigDecimal m = s.stats.multiplier("cost." + u.tree());
+        return u.tree().equals(SPEC_TREE) ? BigMath.mul(m, specCostMultiplier(s.data, u)) : m;
     }
 
     public BigDecimal upgradeCost(PlayerSession s, UpgradeDef u) {
@@ -339,6 +417,7 @@ public final class GameEngine {
     }
 
     public boolean upgradeVisible(PlayerSession s, UpgradeDef u) {
+        if (u.tree().equals(SPEC_TREE) && (!specUnlocked(s) || specFocus(s) == null)) return s.data.level(u.id()) > 0;
         return s.data.level(u.id()) > 0 || meets(s, u.unlock());
     }
 

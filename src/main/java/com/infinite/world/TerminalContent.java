@@ -266,6 +266,8 @@ public final class TerminalContent {
     public List<Tab> ascensionTabs() {
         return List.of(
                 new Tab("Reset Layers", null, this::layerRows),
+                new Tab("Specialize", e()::specUnlocked, this::specRows, s -> e().specFocus(s) != null),
+                specPathTab("industrial"), specPathTab("efficiency"), specPathTab("automation"),
                 new Tab("Energy Shop", s -> s.data.counterLong("prestige_count") > 0 || s.data.balance(Currency.ENERGY_CORES).signum() > 0,
                         (p, s) -> withHeader(Fmt.amount(Currency.ENERGY_CORES, s.data.balance(Currency.ENERGY_CORES)) + DIM + " · unspent cores boost income",
                                 treeRows(s, "prestige_shop", null, null)), s -> treeMaxed(s, "prestige_shop", null)),
@@ -273,6 +275,79 @@ public final class TerminalContent {
                         (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_SHARDS, s.data.balance(Currency.QUANTUM_SHARDS)), treeRows(s, "quantum", null, null)), s -> treeMaxed(s, "quantum", null)),
                 new Tab("Reality", s -> s.data.counterLong("singularity_count") > 0,
                         (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ESSENCE, s.data.balance(Currency.COSMIC_ESSENCE)), treeRows(s, "reality", null, null)), s -> treeMaxed(s, "reality", null)));
+    }
+
+    // ---------------------------------------------------------------- specializations
+
+    private Tab specPathTab(String path) {
+        var def = e().content().specPaths.get(path);
+        String name = def == null ? path : def.name();
+        return new Tab(name, s -> def != null && e().specUnlocked(s) && e().specFocus(s) != null, (p, s) -> {
+            boolean focus = path.equals(e().specFocus(s));
+            String head = Fmt.amount(Currency.ENERGY_CORES, s.data.balance(Currency.ENERGY_CORES)) + DIM + " · "
+                    + (focus ? GOOD + "★ Focus path: +" + Math.round(e().content().specSettings.focusBonus() * 100) + "% stronger"
+                             : BAD + "Off-path: costs x" + NumberFormatter.format(BigMath.of(e().content().specSettings.offPathCost())));
+            return withHeader(head, treeRows(s, GameEngine.SPEC_TREE, path, null));
+        }, s -> treeMaxed(s, GameEngine.SPEC_TREE, path));
+    }
+
+    private List<Row> specRows(Player viewer, PlayerSession s) {
+        List<Row> rows = new ArrayList<>();
+        String focus = e().specFocus(s);
+        rows.add(Row.info(focus == null ? "<#FFD98A>Choose a focus path to start specializing"
+                : LABEL + "Focus: " + e().content().specPaths.get(focus).color() + e().content().specPaths.get(focus).name()
+                  + DIM + " · refocus refund " + Fmt.amount(Currency.ENERGY_CORES, e().refocusRefund(s))));
+        for (var path : e().content().specPaths.values()) {
+            boolean isFocus = path.id().equals(focus);
+            String key = "spec:" + path.id();
+            boolean isArmed = key.equals(armed.get(viewer.getUniqueId())) && armedUntil.getOrDefault(viewer.getUniqueId(), 0L) > e().now();
+            String text = isFocus ? GOOD + "★ " + path.color() + "<bold>" + path.name() + "</bold> " + GOOD + "FOCUS"
+                    : isArmed ? BAD + "<bold>CLICK AGAIN: refocus to " + path.name() + "</bold>"
+                    : "<#C9D2E3>○ " + path.color() + path.name() + DIM + " · " + LABEL + path.perk();
+            rows.add(new Row(text, (p, left, sneak) -> specClick(p, s, path.id()), () -> {
+                List<String> l = new ArrayList<>();
+                l.add(path.color() + "<bold>" + path.name() + "</bold>");
+                for (String d : path.description()) l.add(LABEL + d);
+                l.add(LINE);
+                l.add(GOOD + "Focus perk " + LABEL + path.perk());
+                l.add(BAD + "Other paths " + LABEL + "cost x" + NumberFormatter.format(BigMath.of(e().content().specSettings.offPathCost())));
+                l.add(LINE);
+                String cur = e().specFocus(s);
+                if (path.id().equals(cur)) l.add(GOOD + "★ This is your focus");
+                else if (cur == null) l.add(GOOD + "▶ Right-click to choose (free)");
+                else {
+                    l.add(BAD + "Refocusing resets ALL specialization upgrades");
+                    l.add(LABEL + "Refund " + Fmt.amount(Currency.ENERGY_CORES, e().refocusRefund(s)));
+                    l.add(GOOD + "▶ Right-click twice to refocus");
+                }
+                return l;
+            }));
+        }
+        rows.add(Row.info(DIM + "Specializations reset on Ascension; your focus is kept."));
+        return rows;
+    }
+
+    private void specClick(Player p, PlayerSession s, String path) {
+        String cur = e().specFocus(s);
+        if (path.equals(cur)) return;
+        UUID id = p.getUniqueId();
+        String key = "spec:" + path;
+        if (cur != null && !(key.equals(armed.get(id)) && armedUntil.getOrDefault(id, 0L) > e().now())) {
+            armed.put(id, key);
+            armedUntil.put(id, e().now() + 5000);
+            info(p, BAD + "Click again within 5s: resets your specializations, refunds " + Fmt.amount(Currency.ENERGY_CORES, e().refocusRefund(s)));
+            plugin.actions().sound(p, "minecraft:block.note_block.bass");
+            return;
+        }
+        armed.remove(id);
+        armedUntil.remove(id);
+        BigDecimal refund = e().refocusRefund(s);
+        if (e().setSpecFocus(s, path) == GameEngine.Status.OK) {
+            var def = e().content().specPaths.get(path);
+            p.sendMessage(Text.mm("<#FFD98A>★ <white>Specialization focus: " + def.color() + "<bold>" + def.name() + "</bold>"
+                    + (cur == null ? "" : " <#5A6072>(+" + NumberFormatter.format(refund) + " ⚡ refunded)")));
+            plugin.actions().sound(p, "minecraft:block.beacon.power_select");
+        }
     }
 
     private static List<Row> withHeader(String header, List<Row> rows) {

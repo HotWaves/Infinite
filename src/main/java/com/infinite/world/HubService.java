@@ -509,13 +509,18 @@ public final class HubService {
     /** One-time explainer the first time Research is available (right after the first Prestige). */
     private void researchHelp(Player p, PlayerSession s) {
         GameEngine e = plugin.engine();
-        if (s.data.settingBool("help.research", false) || !e.meets(s, e.content().researchPoints.unlock())) return;
-        s.data.setting("help.research", "true");
+        if (s.data.settingBool("help.prestige.v2", false) || !e.meets(s, e.content().researchPoints.unlock())) return;
+        s.data.setting("help.prestige.v2", "true");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#B98CFF><bold>RESEARCH LAB UNLOCKED"),
-                    Text.mm("<#C9D2E3>Permanent upgrades that survive every Prestige")));
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFD98A><bold>2 NEW SYSTEMS"),
+                    Text.mm("<#C9D2E3>Specializations and the Research Lab")));
             for (String line : List.of(
+                    "<#FFD98A><bold>★ SPECIALIZATIONS</bold> <#5A6072>— Ascension Core, east wall",
+                    "<#C9D2E3>Spend <#4FD8FF>Energy Cores ⚡</#4FD8FF> on one of three paths: <#FF9D5C>Industrial</#FF9D5C> (raw power),",
+                    "<#5CFF9D>Efficiency</#5CFF9D> (discounts & refunds) or <#7FD4FF>Automation</#7FD4FF> (the game plays itself).",
+                    "<#C9D2E3>Your <white>focus</white> path is 50% stronger; the others cost double. Choose wisely!",
+                    "",
                     "<#B98CFF><bold>✎ RESEARCH LAB</bold> <#5A6072>— west wall, next to the Upgrade Forge",
                     "<#C9D2E3>You now earn <#B98CFF>Research Points (✎)</#B98CFF> every second, even while you play normally.",
                     "<#C9D2E3>Research is <white>never reset</white> by Prestige: it's how each run gets faster.",
@@ -706,6 +711,10 @@ public final class HubService {
     private Tip bestTip(PlayerSession s, String goalKey) {
         GameEngine e = plugin.engine();
         // permanent progress first: research and Energy Shop purchases are cheap, permanent and easy to forget
+        if (e.specUnlocked(s) && e.specFocus(s) == null)
+            return new Tip("choose a Specialization focus (Ascension Core)", "terminal:2", "Choose a Specialization", null);
+        UpgradeDef spec = bestPermanent(s, GameEngine.SPEC_TREE, 0);
+        if (spec != null) return new Tip("specialize: " + Text.strip(spec.name()) + " (Ascension Core)", "terminal:2", "Buy " + Text.strip(spec.name()), spec.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
         if (rp != null) return new Tip("research " + Text.strip(rp.name()) + " (Research Lab)", "terminal:1", "Research " + Text.strip(rp.name()), rp.id());
         UpgradeDef shop = bestPermanent(s, "prestige_shop", 0);
@@ -790,6 +799,11 @@ public final class HubService {
                 double now = (plugin.engine().content().settings.coreBonusPercent() + s.stats().additive(stat)) / 100.0;
                 v += eff * (ef.value() / 100.0) / (1 + now * eff);
             }
+            else if (stat.equals("spec.chain")) v += ef.value() * 3;            // ~10 levels of the tier below
+            else if (stat.equals("spec.milestone")) v += ef.value() * 1.2;
+            else if (stat.equals("spec.refund")) v += ef.value() * 0.8;
+            else if (stat.equals("spec.bulk_discount")) v += ef.value() * 0.5;
+            else if (stat.equals("spec.automated")) v += s.stats().has("unlock.auto_buy") ? ef.value() : ef.value() * 0.5;
             else if (stat.startsWith("gain.")) v += (mult ? ef.value() - 1 : ef.value() / (1 + s.stats().additive(stat))) * 0.5;
             else if (stat.equals("research.speed")) v += ef.value() / (1 + s.stats().additive(stat)) * 0.3;
             else if (stat.startsWith("unlock.auto_") || stat.startsWith("keep.tree.")) v += 0.5;

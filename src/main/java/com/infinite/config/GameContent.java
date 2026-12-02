@@ -29,7 +29,7 @@ import java.util.logging.Logger;
 public final class GameContent {
     public static final List<String> FILES = List.of(
             "config.yml", "generators.yml", "upgrades.yml", "prestige.yml", "research.yml",
-            "automation.yml", "achievements.yml", "messages.yml");
+            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml");
 
     public final Settings settings;
     public final List<GeneratorDef> generators;
@@ -46,6 +46,15 @@ public final class GameContent {
     public final Messages messages;
     public final ResearchPoints researchPoints;
     public final double dimensionBaseExponent;
+    public final Map<String, SpecPath> specPaths;
+    public final SpecSettings specSettings;
+
+    /** A Generator Specialization path (see specializations.yml). */
+    public record SpecPath(String id, String name, String color, String icon, List<String> description, String perk, int order) {}
+
+    public record SpecSettings(Requirement unlock, double focusBonus, double offPathCost, double refocusRefund) {
+        public static final SpecSettings NONE = new SpecSettings(Requirement.parse("prestige_count >= 1"), 0.5, 2.0, 0.75);
+    }
 
     public record ResearchBranch(String id, String name, String color, String icon, String description, int order) {}
 
@@ -87,6 +96,8 @@ public final class GameContent {
         messages = b.messages;
         researchPoints = b.researchPoints;
         dimensionBaseExponent = b.dimensionExponent;
+        specPaths = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(b.specPaths));
+        specSettings = b.specSettings;
     }
 
     public List<UpgradeDef> tree(String id) { return trees.getOrDefault(id, List.of()); }
@@ -111,6 +122,7 @@ public final class GameContent {
         YamlConfiguration auto = files.apply("automation.yml");
         YamlConfiguration ach = files.apply("achievements.yml");
         YamlConfiguration msg = files.apply("messages.yml");
+        YamlConfiguration spec = files.apply("specializations.yml");
 
         b.settings = parseSettings(config, errors);
         b.messages = new Messages(msg);
@@ -173,6 +185,24 @@ public final class GameContent {
         for (UpgradeDef u : b.upgrades.values()) {
             if (u.tree().equals("research") && (u.branch() == null || !b.branches.containsKey(u.branch())))
                 errors.add("research.yml/nodes/" + u.id() + ": unknown branch '" + u.branch() + "'");
+        }
+
+        // ---- generator specializations
+        if (spec != null) {
+            b.specSettings = new SpecSettings(Requirement.parse(spec.getString("settings.unlock", "prestige_count >= 1")),
+                    spec.getDouble("settings.focus-bonus", 0.5), spec.getDouble("settings.off-path-cost", 2.0),
+                    Math.max(0, Math.min(1, spec.getDouble("settings.refocus-refund", 0.75))));
+            ConfigurationSection ps = spec.getConfigurationSection("paths");
+            int po = 0;
+            if (ps != null) for (String id : ps.getKeys(false)) {
+                ConfigurationSection s = ps.getConfigurationSection(id);
+                b.specPaths.put(id, new SpecPath(id, s.getString("name", id), s.getString("color", "<white>"), s.getString("icon", "BOOK"),
+                        s.getStringList("description"), s.getString("perk", ""), po++));
+            }
+            parseTree(spec.getConfigurationSection("nodes"), "specialization", Currency.ENERGY_CORES, b, errors, "specializations.yml/nodes");
+            for (UpgradeDef u : b.upgrades.values())
+                if (u.tree().equals("specialization") && (u.branch() == null || !b.specPaths.containsKey(u.branch())))
+                    errors.add("specializations.yml/nodes/" + u.id() + ": unknown path '" + u.branch() + "'");
         }
 
         ConfigurationSection as = auto.getConfigurationSection("automation");
@@ -302,6 +332,8 @@ public final class GameContent {
         final Map<String, AutomationDef> automation = new LinkedHashMap<>();
         ResearchPoints researchPoints;
         double dimensionExponent;
+        final Map<String, SpecPath> specPaths = new LinkedHashMap<>();
+        SpecSettings specSettings = SpecSettings.NONE;
     }
 
     public static final class ContentException extends RuntimeException {

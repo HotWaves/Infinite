@@ -22,7 +22,7 @@ layers:
     minimum-reward: 2
     unlock: 'lifetime >= 1.5e10'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
-    keeps: ['Energy Cores and the Energy Shop', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
+    keeps: ['Energy Cores, Specializations and the Energy Shop', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
   ascension:
     name: 'Ascension'
     color: '<#FF6BE6>'
@@ -36,8 +36,8 @@ layers:
     exponent: 0.15
     minimum-reward: 1
     unlock: 'cores_since_ascension >= 2000'
-    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed']
-    keeps: ['Quantum Shards and Quantum upgrades', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
+    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed', 'tree:specialization']
+    keeps: ['Quantum Shards and Quantum upgrades', 'Your Specialization focus (upgrades reset)', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
     name: 'Singularity'
     color: '<#FFD45C>'
@@ -50,8 +50,8 @@ layers:
     divisor: 20
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'ascension_count >= 3 & shards_total >= 20'
-    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'counter:cores_since_ascension', 'tree:research', 'currency:RESEARCH_POINTS']
+    unlock: 'ascension_count >= 3 & shards_total >= 60'
+    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'counter:cores_since_ascension', 'tree:research', 'currency:RESEARCH_POINTS', 'tree:specialization']
     keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Reality upgrades', 'Achievements and statistics']
 
 # ============================================================
