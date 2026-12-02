@@ -332,9 +332,14 @@ public final class Tutorial {
         Quaternionf rot = new Quaternionf().rotateY(theta).rotateX((float) -Math.PI / 2).rotateZ((float) -Math.PI / 4);
         // offset from the mount point (top of the head) to chest height, 1.8 blocks toward the target
         Vector3f off = new Vector3f((float) dir.getX() * 1.8f, -0.85f, (float) dir.getZ() * 1.8f);
+        // A passenger display is drawn in its vehicle's frame (it turns with the player's body), so convert
+        // the world-space offset and rotation into that frame, or the arrow ends up pointing backwards.
+        Quaternionf toLocal = new Quaternionf().rotateY((float) Math.toRadians(p.getBodyYaw()));
+        toLocal.transform(off);
+        Quaternionf localRot = new Quaternionf(toLocal).mul(rot);
         a.setInterpolationDelay(0);
-        a.setInterpolationDuration(4);
-        a.setTransformation(new Transformation(off, rot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
+        a.setInterpolationDuration(3);
+        a.setTransformation(new Transformation(off, localRot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
     }
 
     private void hideArrow(Player p) {
