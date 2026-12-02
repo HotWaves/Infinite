@@ -501,11 +501,49 @@ public final class HubService {
         Holo.set(map.get("board"), boardText(p, s));
         researchHelp(p, s);
         networkHelp(p, s);
+        labHelp(p, s);
+        labCompletion(p, s);
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
     }
 
     // ================================================================== text
+
+    /** Experiment completion fanfare (the engine sets labCompleted). */
+    private void labCompletion(Player p, PlayerSession s) {
+        String done = s.labCompleted;
+        if (done == null) return;
+        s.labCompleted = null;
+        String[] parts = done.split("\\|");
+        var x = plugin.engine().content().experimentById.get(parts[0]);
+        if (x == null) return;
+        boolean first = s.data.counterLong("exp_" + x.id()) == 1;
+        p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#C79CFF><bold>EXPERIMENT COMPLETE"),
+                Text.mm(x.name() + " <#5A6072>· <#C79CFF>+" + parts[1] + " ◇")));
+        p.sendMessage(Text.mm("<#C79CFF>◇ <white>" + x.name() + " <gray>complete! <#C79CFF>+" + parts[1] + " Quantum Particles"
+                + (first ? "\n<#FFD98A>✦ New Discovery available in Lab Research!" : "")));
+        p.playSound(p.getLocation(), org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.3f);
+        p.spawnParticle(Particle.REVERSE_PORTAL, p.getLocation().add(0, 1, 0), 80, 0.6, 1, 0.6, 0.05);
+    }
+
+    /** One-time explainer when the Quantum Laboratory unlocks. */
+    private void labHelp(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        if (s.data.settingBool("help.lab", false) || !e.lab.unlocked(s)) return;
+        s.data.setting("help.lab", "true");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#C79CFF><bold>QUANTUM LABORATORY"), Text.mm("<#C9D2E3>Research Lab · Experiments tab")));
+            for (String line : List.of(
+                    "<#C79CFF><bold>◇ QUANTUM LABORATORY</bold> <#5A6072>— Research Lab terminal (west wall)",
+                    "<#C9D2E3><white>Experiments</white> restart your run under strange rules (half production, only Basic",
+                    "<#C9D2E3>generators, no upgrades...). Reach the goal to earn <#C79CFF>Quantum Particles ◇</#C79CFF>.",
+                    "<#C9D2E3>Each first completion unlocks a <#FFD98A>Discovery</#FFD98A>: a brand new mechanic in <white>Lab Research</white>.",
+                    "<#C9D2E3>Experiments are repeatable: goals and rewards grow every time."))
+                p.sendMessage(Text.mm(line));
+            p.playSound(p.getLocation(), org.bukkit.Sound.BLOCK_BEACON_POWER_SELECT, 1f, 0.8f);
+        }, 100L);
+    }
 
     /** One-time explainer when the Production Network unlocks. */
     private void networkHelp(Player p, PlayerSession s) {
@@ -628,6 +666,11 @@ public final class HubService {
         for (Currency c : new Currency[]{Currency.ENERGY_CORES, Currency.RESEARCH_POINTS, Currency.QUANTUM_SHARDS, Currency.COSMIC_ESSENCE})
             if (s.data.balance(c).signum() > 0) cur.append("   ").append(c.color).append(c.symbol).append(' ').append(NumberFormatter.format(s.data.balance(c)));
         if (!cur.isEmpty()) sb.append('\n').append(cur.toString().trim());
+        var exp = e.lab.active(s);
+        if (exp != null) {
+            double f = e.lab.progress(s, exp);
+            sb.append("\n<#C79CFF>◉ EXPERIMENT ").append(exp.name()).append(' ').append(Holo.bar(f, 12)).append(" <white>").append(Math.round(f * 100)).append('%');
+        }
         if (e.eventMultiplier().compareTo(BigDecimal.ONE) > 0)
             sb.append("\n<gradient:#FFD45C:#FF6BE6>EVENT x").append(NumberFormatter.format(e.eventMultiplier())).append("</gradient> <#8C93A8>")
                     .append(NumberFormatter.duration(e.eventRemainingMs() / 1000));
@@ -740,6 +783,8 @@ public final class HubService {
             return new Tip("set a Diversion in the Production Network (Control Room)", "terminal:3", "Start the Production Network", null);
         UpgradeDef netUp = bestPermanent(s, "network", 0);
         if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Control Room)", "terminal:3", "Buy " + Text.strip(netUp.name()), netUp.id());
+        UpgradeDef labUp = bestPermanent(s, "lab", 0);
+        if (labUp != null) return new Tip("lab research: " + Text.strip(labUp.name()) + " (Research Lab)", "terminal:1", "Buy " + Text.strip(labUp.name()), labUp.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
         if (rp != null) return new Tip("research " + Text.strip(rp.name()) + " (Research Lab)", "terminal:1", "Research " + Text.strip(rp.name()), rp.id());
         UpgradeDef shop = bestPermanent(s, "prestige_shop", 0);
@@ -825,6 +870,10 @@ public final class HubService {
                 v += eff * (ef.value() / 100.0) / (1 + now * eff);
             }
             else if (stat.startsWith("network.")) v += 0.25 * ef.value();   // feeds Energy Cells
+            else if (stat.equals("lab.observer")) v += ef.value();
+            else if (stat.equals("lab.free_divert") || stat.equals("lab.resonance")) v += 0.5;
+            else if (stat.startsWith("lab.")) v += 0.3;
+            else if (stat.equals("cost.research") && ef.mode() == com.infinite.model.Effect.Mode.MULT) v += (1 / ef.value() - 1) * 0.4;
             else if (stat.equals("spec.chain")) v += ef.value() * 3;            // ~10 levels of the tier below
             else if (stat.equals("spec.milestone")) v += ef.value() * 1.2;
             else if (stat.equals("spec.refund")) v += ef.value() * 0.8;

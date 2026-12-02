@@ -258,7 +258,86 @@ public final class TerminalContent {
                 return rows;
             }, s -> treeMaxed(s, "research", b.id())));
         }
+        tabs.add(new Tab("Experiments", s -> e().lab.unlocked(s) || s.data.counterLong("prestige_count") >= 3, this::experimentRows));
+        tabs.add(new Tab("Lab Research", e().lab::unlocked, (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_PARTICLES, s.data.balance(Currency.QUANTUM_PARTICLES)),
+                treeRows(s, "lab", null, null)), s -> treeMaxed(s, "lab", null)));
         return tabs;
+    }
+
+    // ---------------------------------------------------------------- quantum laboratory
+
+    private List<Row> experimentRows(Player viewer, PlayerSession s) {
+        var lab = e().lab;
+        List<Row> rows = new ArrayList<>();
+        if (!lab.unlocked(s)) {
+            double f = e().progress(s, e().content().lab.unlock());
+            rows.add(Row.info(BAD + "🔒 Quantum Laboratory"));
+            rows.add(Row.info(LABEL + "Unlocks with your first " + e().content().layers.get(1).name()));
+            rows.add(Row.info(Holo.bar(f, 18) + " <white>" + Math.round(f * 100) + "%"));
+            rows.add(Row.info(DIM + "Run experiments with strange rules"));
+            rows.add(Row.info(DIM + "to earn Quantum Particles and discoveries."));
+            return rows;
+        }
+        var act = lab.active(s);
+        rows.add(Row.info(act == null ? Fmt.amount(Currency.QUANTUM_PARTICLES, s.data.balance(Currency.QUANTUM_PARTICLES)) + DIM + " · pick an experiment"
+                : "<#C79CFF><bold>RUNNING</bold> " + act.name() + " " + Holo.bar(lab.progress(s, act), 12) + " <white>" + Math.round(lab.progress(s, act) * 100) + "%"));
+        for (var x : e().content().experiments) {
+            boolean un = lab.experimentUnlocked(s, x);
+            String key = "exp:" + x.id();
+            boolean isArmed = key.equals(armed.get(viewer.getUniqueId())) && armedUntil.getOrDefault(viewer.getUniqueId(), 0L) > e().now();
+            long done = lab.completions(s, x);
+            String stars = "<#FFD45C>" + "★".repeat(Math.max(1, x.difficulty())) + DIM + "☆".repeat(Math.max(0, 4 - x.difficulty()));
+            String text;
+            if (!un) text = DIM + "🔒 " + Text.strip(x.name()) + DIM + " · " + String.join(", ", x.unlock().describe());
+            else if (isArmed) text = BAD + "<bold>CLICK AGAIN: " + (act == x ? "abandon" : "start (restarts your run)") + "</bold>";
+            else if (act == x) text = "<#C79CFF>◉ " + x.name() + " " + Holo.bar(lab.progress(s, x), 8) + " <white>" + Math.round(lab.progress(s, x) * 100) + "%";
+            else text = (done > 0 ? GOOD + "✔" + done + " " : "<#C9D2E3>○ ") + x.name() + " " + stars + DIM + " · <#C79CFF>+" + NumberFormatter.format(lab.reward(s, x)) + "◇";
+            rows.add(new Row(text, un ? (p, left, sneak) -> experimentClick(p, s, x) : null, () -> {
+                List<String> l = new ArrayList<>();
+                l.add(x.name() + " " + stars);
+                for (String d : x.description()) l.add(LABEL + "<italic>" + d);
+                l.add(LINE);
+                for (String r : x.rulesText()) l.add(LABEL + "• " + r);
+                l.add(LABEL + "Goal <white>" + new com.infinite.model.Requirement.Condition(x.goalMetric(), ">=", lab.goal(s, x)).describe());
+                l.add(LABEL + "Reward <#C79CFF>+" + NumberFormatter.format(lab.reward(s, x)) + " ◇");
+                l.add(LABEL + "Completed <white>" + lab.completions(s, x) + DIM + " (goal & reward grow)");
+                e().content().tree("lab").stream().filter(u -> u.unlock().toString().contains("exp_" + x.id())).findFirst()
+                        .ifPresent(u -> l.add((lab.completions(s, x) > 0 ? GOOD + "✔ " : "<#FFD98A>? ") + LABEL + "Discovery: " + Text.strip(u.name()).replace("Discovery: ", "")));
+                l.add(LINE);
+                if (lab.active(s) == x) l.add(BAD + "▶ Right-click twice to abandon (no reward)");
+                else if (lab.active(s) != null) l.add(DIM + "Another experiment is running");
+                else { l.add(BAD + "Starting restarts your run (no reward)"); l.add(GOOD + "▶ Right-click twice to start"); }
+                return l;
+            }));
+        }
+        rows.add(Row.info(DIM + "Any Prestige/Ascension ends a running experiment."));
+        return rows;
+    }
+
+    private void experimentClick(Player p, PlayerSession s, com.infinite.config.GameContent.ExperimentDef x) {
+        var lab = e().lab;
+        var act = lab.active(s);
+        if (act != null && act != x) { info(p, BAD + "Finish or abandon " + Text.strip(act.name()) + " first."); return; }
+        UUID id = p.getUniqueId();
+        String key = "exp:" + x.id();
+        if (!(key.equals(armed.get(id)) && armedUntil.getOrDefault(id, 0L) > e().now())) {
+            armed.put(id, key);
+            armedUntil.put(id, e().now() + 5000);
+            info(p, BAD + (act == x ? "Click again within 5s to abandon (no reward)" : "Click again within 5s: your run restarts with these rules"));
+            plugin.actions().sound(p, "minecraft:block.note_block.bass");
+            return;
+        }
+        armed.remove(id);
+        armedUntil.remove(id);
+        if (act == x) {
+            lab.abandon(s);
+            p.sendMessage(Text.mm("<#C79CFF>◇ <gray>Experiment abandoned: " + x.name()));
+        } else if (lab.start(s, x.id()) == com.infinite.engine.GameEngine.Status.OK) {
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#C79CFF><bold>EXPERIMENT STARTED"), Text.mm(x.name())));
+            p.sendMessage(Text.mm("<#C79CFF>◇ <white>" + x.name() + " <gray>— goal: <white>"
+                    + new com.infinite.model.Requirement.Condition(x.goalMetric(), ">=", lab.goal(s, x)).describe()));
+            plugin.actions().sound(p, "minecraft:block.beacon.activate");
+        }
     }
 
     private boolean rpUnlocked(PlayerSession s) { return e().meets(s, e().content().researchPoints.unlock()); }

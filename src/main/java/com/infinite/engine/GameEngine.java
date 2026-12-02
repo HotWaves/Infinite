@@ -36,7 +36,11 @@ public final class GameEngine {
         this.content = content;
         this.clock = clock;
         this.network = new Network(this);
+        this.lab = new Lab(this);
     }
+
+    /** Quantum Laboratory (post-Ascension experiments). */
+    public final Lab lab;
 
     /** Production Network (post-Prestige resource conversion). */
     public final Network network;
@@ -114,6 +118,8 @@ public final class GameEngine {
             boolean focused = u.tree().equals(SPEC_TREE) && focus.equals(u.branch());
             for (Effect ef : u.effects()) s.apply(focused ? focusScaled(ef, bonus) : ef, e.getValue());
         }
+        var experiment = c.experimentById.get(d.settingOr(Lab.ACTIVE, ""));
+        if (experiment != null) for (Effect ef : experiment.effects()) s.apply(ef, 1);   // experiment rules
         return s;
     }
 
@@ -200,14 +206,18 @@ public final class GameEngine {
         BigDecimal raw = BigDecimal.ZERO;
         double synergy = st.additive("quantum.synergy") + st.additive("spec.chain");
         double milestoneBonus = st.additive("spec.milestone");
+        double resonance = st.additive("lab.resonance");
+        BigDecimal resonanceMult = resonance > 0 && d.owned("basic") >= 50
+                ? BigMath.pow(BigMath.of(1 + resonance * 50), d.owned("basic") / 50) : BigDecimal.ONE;
         long prevOwned = 0;
         s.generatorIncome.clear();
         for (GeneratorDef g : c.generators) {
-            long owned = d.owned(g.id());
+            long owned = lab.generatorBlocked(s, g.id()) ? 0 : d.owned(g.id());   // experiment rule: idle
             BigDecimal typeMult = BigMath.mul(st.multiplier("production.gen." + g.id()), st.multiplier("production.generators"));
             if (synergy > 0 && prevOwned > 0) {
                 typeMult = BigMath.mul(typeMult, BigMath.of(1 + synergy * Math.floor(prevOwned / 10.0)));
             }
+            if (resonanceMult.compareTo(BigDecimal.ONE) > 0) typeMult = BigMath.mul(typeMult, resonanceMult);
             BigDecimal out = Economy.generatorOutput(g, owned, typeMult, milestoneBonus);
             if (out.signum() > 0) s.generatorIncome.put(g.id(), out);
             raw = BigMath.add(raw, out);
@@ -216,7 +226,7 @@ public final class GameEngine {
         BigDecimal global = globalMultiplier(s);
         s.rawIncome = BigMath.normalize(raw);
         s.globalMultiplier = global;
-        double divert = network.divert(s);
+        double divert = Math.max(0, network.divert(s) - st.additive("lab.free_divert"));   // Entangled Supply: free share
         BigDecimal kept = divert > 0 ? BigMath.mul(raw, BigMath.of(1 - divert)) : raw;   // diverted share feeds the network
         s.income = BigMath.normalize(BigMath.mul(kept, global));
         // per-generator display values include the global multiplier
@@ -245,6 +255,8 @@ public final class GameEngine {
             BigDecimal effective = exp == 1 ? cores : BigMath.powReal(cores, exp);
             m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(effective, BigMath.of(perCore))));
         }
+        double observer = st.additive("lab.observer");
+        if (observer > 0 && lab.active(s) == null) m = BigMath.mul(m, BigMath.of(1 + observer));
         double cells = network.cellMultiplier(s);
         if (cells > 1) m = BigMath.mul(m, BigMath.of(cells));
         double automated = st.additive("spec.automated");
@@ -309,6 +321,8 @@ public final class GameEngine {
             };
         }
         return switch (k) {
+            case "cells", "energy_cells" -> d.balance(Currency.ENERGY_CELLS);
+            case "particles", "quantum_particles" -> d.balance(Currency.QUANTUM_PARTICLES);
             case "cash" -> d.cash();
             case "income" -> s.income;
             case "uncollected" -> d.uncollected();
@@ -352,6 +366,7 @@ public final class GameEngine {
     }
 
     public boolean generatorUnlocked(PlayerSession s, GeneratorDef g) {
+        if (lab.generatorBlocked(s, g.id())) return false;   // experiment rule (only some generators)
         return s.data.owned(g.id()) > 0 || meets(s, g.unlock());
     }
 
@@ -454,6 +469,7 @@ public final class GameEngine {
     public Status upgradeStatus(PlayerSession s, UpgradeDef u) {
         int lvl = s.data.level(u.id());
         if (u.isMaxed(lvl)) return Status.MAXED;
+        if (u.tree().equals("upgrades") && lab.cashUpgradesBlocked(s)) return Status.LOCKED;   // experiment rule
         if (grantedElsewhere(s, u) != null) return Status.MAXED;   // feature already unlocked by a higher layer
         if (!upgradeVisible(s, u)) return Status.LOCKED;
         if (!prerequisitesMet(s, u)) return Status.PREREQUISITE;
@@ -504,6 +520,7 @@ public final class GameEngine {
         }
         tickCosmic(s, dt);
         network.tick(s, dt);
+        lab.tick(s, dt);
         double echo = s.stats.additive("quantum.echo");
         if (echo > 0) {
             s.echoTimer += dt;
@@ -627,6 +644,7 @@ public final class GameEngine {
         StatSheet st = s.stats;
         // apply resets first, then credit (so resetting a currency never wipes the new reward)
         applyResets(s, l, st);
+        d.setting(Lab.ACTIVE, "");   // any layer reset ends a running experiment
         grantLayerCurrency(d, l, reward);
         d.incCounter(l.id() + "_count");
         if (reward.compareTo(d.counter(l.id() + "_best")) > 0) d.counter(l.id() + "_best", reward);
@@ -641,10 +659,13 @@ public final class GameEngine {
         for (String c : l.gainCounters()) d.addCounter(c, reward);
     }
 
-    private void applyResets(PlayerSession s, LayerDef l, StatSheet st) {
+    private void applyResets(PlayerSession s, LayerDef l, StatSheet st) { applyResets(s, l.resets(), st); }
+
+    /** Applies a list of reset targets (same syntax as a layer's 'resets'). */
+    void applyResets(PlayerSession s, List<String> resets, StatSheet st) {
         PlayerData d = s.data;
         GameContent c = content;
-        for (String target : l.resets()) {
+        for (String target : resets) {
             String t = target.trim();
             String lower = t.toLowerCase(Locale.ROOT);
             if (lower.equals("cash")) d.cash(BigDecimal.ZERO);

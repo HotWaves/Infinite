@@ -29,7 +29,7 @@ import java.util.logging.Logger;
 public final class GameContent {
     public static final List<String> FILES = List.of(
             "config.yml", "generators.yml", "upgrades.yml", "prestige.yml", "research.yml",
-            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml", "network.yml");
+            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml", "network.yml", "laboratory.yml");
 
     public final Settings settings;
     public final List<GeneratorDef> generators;
@@ -51,6 +51,20 @@ public final class GameContent {
     public final NetworkSettings network;
     public final List<Extractor> extractors;
     public final List<NetworkSystem> systems;
+    public final LabSettings lab;
+    public final List<ExperimentDef> experiments;
+    public final Map<String, ExperimentDef> experimentById;
+
+    public record LabSettings(Requirement unlock, List<String> resets) {
+        public static final LabSettings NONE = new LabSettings(Requirement.parse("ascension_count >= 1"),
+                List.of("cash", "uncollected", "generators", "tree:upgrades", "run", "overclock"));
+    }
+
+    /** A repeatable Quantum Laboratory experiment (laboratory.yml). */
+    public record ExperimentDef(String id, String name, int difficulty, List<String> description, String icon, List<Effect> effects,
+                                List<String> rulesText, String goalMetric, BigDecimal goalBase, double goalScale, double reward,
+                                double rewardScale, List<String> onlyGenerators, boolean noCashUpgrades, boolean noNetwork,
+                                Requirement unlock, int order) {}
 
     /** Production Network settings (network.yml). */
     public record NetworkSettings(Requirement unlock, double maxDivert, double divertStep, double cellBonus, double cellExponent, long autoTarget) {
@@ -116,6 +130,11 @@ public final class GameContent {
         network = b.network;
         extractors = List.copyOf(b.extractors);
         systems = List.copyOf(b.systems);
+        lab = b.lab;
+        experiments = List.copyOf(b.experiments);
+        Map<String, ExperimentDef> xm = new LinkedHashMap<>();
+        experiments.forEach(x -> xm.put(x.id(), x));
+        experimentById = java.util.Collections.unmodifiableMap(xm);
     }
 
     public List<UpgradeDef> tree(String id) { return trees.getOrDefault(id, List.of()); }
@@ -142,6 +161,7 @@ public final class GameContent {
         YamlConfiguration msg = files.apply("messages.yml");
         YamlConfiguration spec = files.apply("specializations.yml");
         YamlConfiguration net = files.apply("network.yml");
+        YamlConfiguration labY = files.apply("laboratory.yml");
 
         b.settings = parseSettings(config, errors);
         b.messages = new Messages(msg);
@@ -250,6 +270,30 @@ public final class GameContent {
                 } catch (Exception e) { errors.add("network.yml/systems/" + id + ": " + e.getMessage()); }
             }
             parseTree(net.getConfigurationSection("upgrades"), "network", Currency.ALLOY, b, errors, "network.yml/upgrades");
+        }
+
+        // ---- quantum laboratory
+        if (labY != null) {
+            List<String> rs = labY.getStringList("settings.resets");
+            b.lab = new LabSettings(Requirement.parse(labY.getString("settings.unlock", "ascension_count >= 1")),
+                    rs.isEmpty() ? LabSettings.NONE.resets() : List.copyOf(rs));
+            ConfigurationSection xs = labY.getConfigurationSection("experiments");
+            int xo = 0;
+            if (xs != null) for (String id : xs.getKeys(false)) {
+                try {
+                    ConfigurationSection s = xs.getConfigurationSection(id);
+                    List<Effect> effects = new ArrayList<>();
+                    for (String e : s.getStringList("effects")) effects.add(Effect.parse(e));
+                    double scale = s.getDouble("goal-scale", 10);
+                    if (scale < 1) throw new IllegalArgumentException("goal-scale must be >= 1");
+                    b.experiments.add(new ExperimentDef(id, s.getString("name", id), s.getInt("difficulty", 1), s.getStringList("description"),
+                            s.getString("icon", "BREWING_STAND"), List.copyOf(effects), s.getStringList("rules-text"), s.getString("goal", "run_earnings"),
+                            big(s, "goal-base"), scale, s.getDouble("reward", 1), s.getDouble("reward-scale", 1.5),
+                            s.getStringList("only-generators"), s.getBoolean("no-cash-upgrades", false), s.getBoolean("no-network", false),
+                            Requirement.parse(s.getString("unlock", "")), xo++));
+                } catch (Exception e) { errors.add("laboratory.yml/experiments/" + id + ": " + e.getMessage()); }
+            }
+            parseTree(labY.getConfigurationSection("research"), "lab", Currency.QUANTUM_PARTICLES, b, errors, "laboratory.yml/research");
         }
 
         ConfigurationSection as = auto.getConfigurationSection("automation");
@@ -394,6 +438,8 @@ public final class GameContent {
         NetworkSettings network = NetworkSettings.NONE;
         final List<Extractor> extractors = new ArrayList<>();
         final List<NetworkSystem> systems = new ArrayList<>();
+        LabSettings lab = LabSettings.NONE;
+        final List<ExperimentDef> experiments = new ArrayList<>();
     }
 
     public static final class ContentException extends RuntimeException {

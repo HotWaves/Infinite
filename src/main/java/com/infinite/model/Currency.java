@@ -15,7 +15,9 @@ public enum Currency {
     CRYSTAL("Crystal", "<#7FE8FF>", "❖"),
     ALLOY("Alloy", "<#B8C4D6>", "▣"),
     COMPONENTS("Components", "<#FFB86B>", "⚙"),
-    ENERGY_CELLS("Energy Cells", "<#FFE45C>", "▮");
+    ENERGY_CELLS("Energy Cells", "<#FFE45C>", "▮"),
+    // Quantum Laboratory (laboratory.yml)
+    QUANTUM_PARTICLES("Quantum Particles", "<#C79CFF>", "◇");
 
     public final String display;
     public final String color;
@@ -38,6 +40,7 @@ public enum Currency {
             case "DM" -> DARK_MATTER;
             case "CELLS", "CELL" -> ENERGY_CELLS;
             case "COMPONENT" -> COMPONENTS;
+            case "PARTICLES", "QP" -> QUANTUM_PARTICLES;
             default -> Currency.valueOf(t);
         };
     }

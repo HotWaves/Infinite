@@ -34,7 +34,7 @@ class BalanceSim {
         long tenBasics = -1, firstUpgrade = -1, firstPrestige = -1, firstAscension = -1, secondAscension = -1, firstSingularity = -1;
         long longestWall = 0, wallAt = 0;
         final List<Long> prestigeGaps = new ArrayList<>();
-        int prestiges, ascensions, singularities;
+        int prestiges, ascensions, singularities, experimentsStarted, experimentsDone;
     }
 
     static Result run(Profile pr, long hours, boolean verbose) {
@@ -42,7 +42,7 @@ class BalanceSim {
         TestContent.Fixture f = new TestContent.Fixture();
         GameEngine e = f.engine;
         LayerDef prestige = e.content().layers.get(0), ascension = e.content().layers.get(1), singularity = e.content().layers.get(2);
-        long lastPrestige = 0, lastPurchase = 0;
+        long lastPrestige = 0, lastPurchase = 0, expStart = 0;
         BigDecimal coresAtAsc = BigDecimal.ZERO;
         long end = hours * 3600;
         for (long t = 1; t <= end; t++) {
@@ -53,7 +53,7 @@ class BalanceSim {
             boolean bought = false;
             if (e.specUnlocked(f.session) && e.specFocus(f.session) == null) e.setSpecFocus(f.session, pr.focus());
             if (e.network.unlocked(f.session) && e.network.divert(f.session) <= 0) e.network.setDivert(f.session, 0.2);
-            for (String tree : List.of("upgrades", "specialization", "network", "prestige_shop", "research", "quantum", "reality")) {
+            for (String tree : List.of("upgrades", "specialization", "network", "lab", "prestige_shop", "research", "quantum", "reality")) {
                 List<UpgradeDef> nodes = new ArrayList<>(e.content().tree(tree));
                 nodes.sort(Comparator.comparing(u -> e.upgradeCost(f.session, u)));
                 for (UpgradeDef u : nodes) {
@@ -85,6 +85,16 @@ class BalanceSim {
                 lastPurchase = t;
             }
             if (r.tenBasics < 0 && f.data.owned("basic") >= 10) r.tenBasics = t;
+            // experiments: right after a reset start the least-completed one; give up after 20 minutes
+            if (e.lab.unlocked(f.session)) {
+                var act = e.lab.active(f.session);
+                if (act == null && t - lastPrestige <= pr.actEvery()) {
+                    var pick = e.content().experiments.stream().filter(x -> e.lab.experimentUnlocked(f.session, x))
+                            .min(Comparator.comparingLong(x -> e.lab.completions(f.session, x))).orElse(null);
+                    if (pick != null && e.lab.start(f.session, pick.id()) == GameEngine.Status.OK) { expStart = t; r.experimentsStarted++; }
+                } else if (act != null && t - expStart > 1200) e.lab.abandon(f.session);
+                if (f.session.labCompleted != null) { f.session.labCompleted = null; r.experimentsDone++; }
+            }
             // resets, highest layer first
             if (e.layerUnlocked(f.session, singularity) && e.pendingReward(f.session, singularity).compareTo(singularity.minimumReward()) >= 0
                     && e.pendingReward(f.session, singularity).compareTo(f.data.counter("essence_total").max(BigDecimal.ONE)) >= 0) {
@@ -134,9 +144,9 @@ class BalanceSim {
     }
 
     static String summary(Profile p, Result r) {
-        return String.format("%-8s(%s) 10basics=%s firstUpgrade=%s prestige=%s ascension=%s 2ndAsc=%s singularity=%s | prestiges=%d asc=%d sing=%d | longest wall %s at %s%n",
+        return String.format("%-8s(%s) 10basics=%s firstUpgrade=%s prestige=%s ascension=%s 2ndAsc=%s singularity=%s | prestiges=%d asc=%d sing=%d exp=%d/%d | longest wall %s at %s%n",
                 p.name(), p.focus().substring(0, 3), d(r.tenBasics), d(r.firstUpgrade), d(r.firstPrestige), d(r.firstAscension), d(r.secondAscension), d(r.firstSingularity),
-                r.prestiges, r.ascensions, r.singularities, d(r.longestWall), d(r.wallAt));
+                r.prestiges, r.ascensions, r.singularities, r.experimentsDone, r.experimentsStarted, d(r.longestWall), d(r.wallAt));
     }
 
     static String d(long s) { return s < 0 ? "never" : NumberFormatter.duration(s); }

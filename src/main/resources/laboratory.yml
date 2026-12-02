@@ -1,0 +1,152 @@
+# ============================================================
+#  Quantum Laboratory — unlocked by your first Ascension (Research Lab terminal, "Experiments" tab).
+#
+#  EXPERIMENTS: starting one restarts your current run (resets below, NO reward) and applies its
+#  rules until the goal metric is reached. Completing pays Quantum Particles and removes the rules
+#  (you keep the run). Every completion raises the next goal (goal-scale) and reward (reward-scale).
+#  The first completion of each experiment unlocks its Discovery in Lab Research.
+#  Abandoning removes the rules, no reward.
+#    effects: normal effect strings, active only during the experiment
+#    rules:   only-generators: [ids]  | no-cash-upgrades: true | no-network: true
+#    goal:    any requirement metric (run_earnings, cells, gen:<id>, ...) >= base * scale^completions
+#
+#  LAB RESEARCH: nodes bought with Quantum Particles (tree 'lab'). Discoveries require their
+#  experiment (unlock: 'counter:exp_<id> >= 1'). Kept through Ascension, reset by Singularity.
+# ============================================================
+settings:
+  unlock: 'ascension_count >= 1'
+  resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
+
+experiments:
+  dilation:
+    name: '<#7FD4FF>Temporal Dilation'
+    difficulty: 1
+    description: ['Time crawls inside the field.']
+    icon: CLOCK
+    effects: ['production.global MULT 0.25', 'research.speed MULT 3']
+    rules-text: ['Production <#FF8A8A>x0.25', 'Research Points <#7FE8B6>x3']
+    goal: run_earnings
+    goal-base: 1e9
+    goal-scale: 100
+    reward: 3
+    reward-scale: 1.6
+  inflation:
+    name: '<#FFD98A>Inflation Field'
+    difficulty: 2
+    description: ['Money is cheap, machines are not.']
+    icon: GOLD_NUGGET
+    effects: ['cost.generators MULT 8', 'production.global MULT 3']
+    rules-text: ['Generator costs <#FF8A8A>x8', 'Production <#7FE8B6>x3']
+    goal: run_earnings
+    goal-base: 1e11
+    goal-scale: 100
+    reward: 5
+    reward-scale: 1.6
+  entropy:
+    name: '<#FFB86B>Entropy Cascade'
+    difficulty: 2
+    description: ['Everything decays a little faster.']
+    icon: MAGMA_CREAM
+    effects: ['network.efficiency.smelter ADD -0.5', 'network.efficiency.assembler ADD -0.5', 'network.efficiency.fabricator ADD -0.5', 'lab.particles MULT 2']
+    rules-text: ['Network efficiency <#FF8A8A>−50%', 'Particle reward <#7FE8B6>x2']
+    goal: cells
+    goal-base: 30
+    goal-scale: 4
+    reward: 3
+    reward-scale: 1.6
+    unlock: 'prestige_count >= 3'
+  monoculture:
+    name: '<#9FE7FF>Monoculture'
+    difficulty: 3
+    description: ['One machine to rule them all.']
+    icon: LEVER
+    effects: ['production.gen.basic MULT 4']
+    only-generators: [basic]
+    rules-text: ['<#FF8A8A>Only Basic Generators', 'Basic production <#7FE8B6>x4']
+    goal: run_earnings
+    goal-base: 1e8
+    goal-scale: 50
+    reward: 8
+    reward-scale: 1.7
+  austerity:
+    name: '<#FF8A8A>Austerity'
+    difficulty: 4
+    description: ['The Upgrade Forge is closed.']
+    icon: BARRIER
+    effects: []
+    no-cash-upgrades: true
+    rules-text: ['<#FF8A8A>No cash upgrades', '<#FF8A8A>Production Network offline']
+    no-network: true
+    goal: run_earnings
+    goal-base: 1e10
+    goal-scale: 100
+    reward: 12
+    reward-scale: 1.7
+
+research:
+  # ---- discoveries (one per experiment): new mechanics
+  chrono_cache:
+    name: '<#7FD4FF>Discovery: Chrono Cache'
+    description: ['Research nodes cost <white>30%</white> less,', 'Research Points <white>+50%</white>.']
+    icon: CLOCK
+    cost: 4
+    max-level: 1
+    effects: ['cost.research MULT 0.7', 'research.speed ADD 0.5']
+    unlock: 'counter:exp_dilation >= 1'
+  inflation_hedge:
+    name: '<#FFD98A>Discovery: Inflation Hedge'
+    description: ['Generator costs <white>x0.5</white>.']
+    icon: GOLD_INGOT
+    cost: 6
+    max-level: 1
+    effects: ['cost.generators MULT 0.5']
+    unlock: 'counter:exp_inflation >= 1'
+  entangled_supply:
+    name: '<#FFB86B>Discovery: Entangled Supply'
+    description: ['The first <white>25%</white> of Diversion no longer', 'costs any cash.']
+    icon: ENDER_PEARL
+    cost: 6
+    max-level: 1
+    effects: ['lab.free_divert ADD 0.25']
+    unlock: 'counter:exp_entropy >= 1'
+  basic_resonance:
+    name: '<#9FE7FF>Discovery: Basic Resonance'
+    description: ['Every Basic Generator boosts ALL generators', 'by <white>+0.2%</white> (multiplicative per 50).']
+    icon: LIGHTNING_ROD
+    cost: 10
+    max-level: 1
+    effects: ['lab.resonance ADD 0.002']
+    unlock: 'counter:exp_monoculture >= 1'
+  self_sufficiency:
+    name: '<#FF8A8A>Discovery: Self-Sufficiency'
+    description: ['Cash upgrades are <white>kept</white> through Prestige.']
+    icon: SHULKER_BOX
+    cost: 15
+    max-level: 1
+    effects: ['keep.tree.upgrades FLAG']
+    unlock: 'counter:exp_austerity >= 1'
+  # ---- experimental upgrades
+  particle_accelerator:
+    name: '<#C79CFF>Particle Accelerator'
+    description: ['Generates <white>0.002</white> Quantum Particles per second', 'per level, scaled by √shards held.']
+    icon: END_ROD
+    cost: 3
+    cost-growth: 2.5
+    max-level: 8
+    effects: ['lab.particle_rate ADD 0.002']
+  observer_effect:
+    name: '<#C79CFF>Observer Effect'
+    description: ['Production <white>+25%</white> per level while', 'an experiment is NOT running.']
+    icon: ENDER_EYE
+    cost: 2
+    cost-growth: 2.2
+    max-level: 10
+    effects: ['lab.observer ADD 0.25']
+  superposition:
+    name: '<#C79CFF>Superposition'
+    description: ['Experiment rewards <white>+25%</white> per level.']
+    icon: AMETHYST_SHARD
+    cost: 5
+    cost-growth: 2.6
+    max-level: 6
+    effects: ['lab.particles ADD 0.25']

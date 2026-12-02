@@ -27,7 +27,8 @@ public final class Network {
 
     private GameContent c() { return engine.content(); }
 
-    public boolean unlocked(PlayerSession s) { return engine.meets(s, c().network.unlock()); }
+    /** Unlocked and not shut down by an experiment rule. */
+    public boolean unlocked(PlayerSession s) { return engine.meets(s, c().network.unlock()) && !engine.lab.networkBlocked(s); }
 
     public boolean systemUnlocked(PlayerSession s, NetworkSystem sys) { return unlocked(s) && engine.meets(s, sys.unlock()); }
 
