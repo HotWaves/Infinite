@@ -80,6 +80,23 @@ public final class Holo {
         if (!c.equals(t.text())) t.text(c);
     }
 
+    /**
+     * Sets text and shrinks the display so its widest line fits {@code maxWidth} blocks
+     * (Minecraft's font is ~6px per glyph, 40px per block at scale 1).
+     */
+    public static void fit(TextDisplay t, String mm, float baseScale, double maxWidth) {
+        if (t == null || !t.isValid()) return;
+        set(t, mm);
+        int widest = 1;
+        for (String line : Text.strip(mm).split("\n")) widest = Math.max(widest, line.length());
+        boolean bold = mm.contains("<bold>");
+        double px = widest * (bold ? 7.0 : 6.0) + 2;
+        float sc = (float) Math.min(baseScale, maxWidth / (px / 40.0));
+        Transformation cur = t.getTransformation();
+        if (Math.abs(cur.getScale().x - sc) < 0.005f) return;
+        t.setTransformation(new Transformation(cur.getTranslation(), cur.getLeftRotation(), new Vector3f(sc, sc, sc), cur.getRightRotation()));
+    }
+
     /** Advance a spinning display by {@code degrees}; the client interpolates over its teleport duration. */
     public static void spin(Display d, float degrees) {
         if (!d.isValid()) return;

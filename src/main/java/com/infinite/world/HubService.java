@@ -68,6 +68,10 @@ public final class HubService {
     private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
     private TextDisplay leaderboard;
     private int leaderboardCategory;
+    private int lbCountdown;
+    private int lbPeriod = 60;
+    private String lbBody = "";
+    private LeaderboardService.Category lbCurrent;
     private List<Material> machineBlocks = List.of();
 
     public HubService(Infinite plugin) {
@@ -113,9 +117,9 @@ public final class HubService {
         buildStations();
         buildTerminals();
         buildDecor();
-        leaderboard = Holo.text(world, new Location(world, -10.5, FLOOR_Y + 2.2, 13.5), false, true, 1f);
-        leaderboard.setBackgroundColor(org.bukkit.Color.fromARGB(140, 8, 10, 18));
+        buildLeaderboard();
         updateLeaderboard();
+        lbCountdown = 5; // first real data arrives shortly after startup
     }
 
     public void disable() {
@@ -306,7 +310,7 @@ public final class HubService {
         Map<String, TextDisplay> map = new HashMap<>();
         List<GeneratorDef> gens = plugin.engine().content().generators;
         for (int i = 0; i < Math.min(10, gens.size()); i++)
-            map.put("gen:" + gens.get(i).id(), personal(p, pad(i).add(0, 4.3, 0), 0.85f));
+            map.put("gen:" + gens.get(i).id(), personal(p, pad(i).add(0, 4.1, 0), 0.55f));
         for (Station s : Station.values()) map.put("st:" + s.name(), personal(p, station(s).add(0, 3.0, 0), 0.85f));
         TextDisplay board = Holo.text(world, new Location(world, 0.5, FLOOR_Y + 7.6, -18.2, 0, 0), true, false, 1.25f);
         p.showEntity(plugin, board);
@@ -321,7 +325,8 @@ public final class HubService {
 
     private TextDisplay personal(Player owner, Location loc, float scale) {
         TextDisplay t = Holo.text(world, loc, false, false, scale);
-        t.setBackgroundColor(org.bukkit.Color.fromARGB(120, 8, 10, 18));
+        t.setLineWidth(170);
+        t.setBackgroundColor(org.bukkit.Color.fromARGB(150, 8, 10, 18));
         owner.showEntity(plugin, t);
         return t;
     }
@@ -375,8 +380,8 @@ public final class HubService {
         if (g.milestoneEvery() > 0 && owned > 0) {
             long lvl = g.level(owned);
             sb.append(" <#5A6072>· <#8C93A8>Lv <white>").append(lvl).append('\n')
-                    .append(Holo.bar((owned % g.milestoneEvery()) / (double) g.milestoneEvery(), 14))
-                    .append(" <#8C93A8>x").append(NumberFormatter.format(g.milestoneMultiplier())).append(" in ").append((lvl + 1) * g.milestoneEvery() - owned).append('\n');
+                    .append(Holo.bar((owned % g.milestoneEvery()) / (double) g.milestoneEvery(), 10))
+                    .append(" <#8C93A8>x").append(NumberFormatter.format(g.milestoneMultiplier())).append(" <#5A6072>in <#8C93A8>").append((lvl + 1) * g.milestoneEvery() - owned).append('\n');
         }
         GameEngine.Purchase q = e.quote(s, g, s.buyMode);
         if (!e.bulkUnlocked(s, s.buyMode)) sb.append("<#FF5C5C>Buy ").append(mode).append(" locked");
@@ -439,23 +444,77 @@ public final class HubService {
         if (e.eventMultiplier().compareTo(BigDecimal.ONE) > 0)
             sb.append("\n<gradient:#FFD45C:#FF6BE6>EVENT x").append(NumberFormatter.format(e.eventMultiplier())).append("</gradient> <#8C93A8>")
                     .append(NumberFormatter.duration(e.eventRemainingMs() / 1000));
-        sb.append("\n<#5A6072>Machines: right-click buy · left-click x1 · sneak+right-click change amount (").append(s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode).append(")");
+        sb.append("\n<#5A6072>Machines: click to buy · sneak+left x1 · sneak+right change amount (").append(s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode).append(")");
         return sb.toString();
     }
 
+    /** A framed, wall-style board facing into the room, with a pillar on each side. */
+    private void buildLeaderboard() {
+        Location c = new Location(world, -10.5, FLOOR_Y + 1, 13.5);
+        float yaw = -90f; // faces +x, into the hub
+        for (int side = -1; side <= 1; side += 2) {
+            Location pl = c.clone().add(0, 0, side * 1.75);
+            deco(pl, Material.POLISHED_BLACKSTONE_BRICKS, 0.22f, 3.6f, 0.22f, 0, 0, 0, 0, false, 0);
+            deco(pl, Material.GOLD_BLOCK, 0.28f, 0.28f, 0.28f, 0, 3.6f, 0, 0, true, 0);
+        }
+        Location back = c.clone().add(-0.06, 0, 0);
+        back.setYaw(yaw);
+        deco(back, Material.BLACK_STAINED_GLASS, 3.3f, 3.1f, 0.04f, 0, 0.45f, 0, 0, false, 0);
+        deco(back, Material.YELLOW_STAINED_GLASS, 3.4f, 0.05f, 0.08f, 0, 3.55f, 0, 0, true, 0);
+        deco(back, Material.YELLOW_STAINED_GLASS, 3.4f, 0.05f, 0.08f, 0, 0.42f, 0, 0, true, 0);
+        Location t = c.clone().add(0.02, 0.55, 0);
+        t.setYaw(yaw);
+        leaderboard = Holo.text(world, t, true, true, 0.62f);
+        leaderboard.setLineWidth(200);
+        leaderboard.setAlignment(TextDisplay.TextAlignment.CENTER);
+        shared.add(leaderboard);
+    }
+
+    /** Rotates to the next category and plays the flip-in animation. */
     public void updateLeaderboard() {
         if (leaderboard == null || !leaderboard.isValid()) return;
         var cats = LeaderboardService.Category.values();
-        var c = cats[leaderboardCategory++ % cats.length];
-        StringBuilder sb = new StringBuilder("<#FFD45C><bold>TOP ").append(c.display.toUpperCase()).append("</bold>");
-        int rank = 1;
-        for (LeaderboardService.Entry en : plugin.leaderboards().top(c)) {
-            if (rank > 10) break;
-            String col = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#C7C7C7>" : rank == 3 ? "<#FF9D5C>" : "<#8C93A8>";
-            sb.append('\n').append(col).append('#').append(rank++).append(" <white>").append(Text.escape(en.name())).append(" <#5A6072>").append(en.display());
+        lbCurrent = cats[leaderboardCategory++ % cats.length];
+        StringBuilder sb = new StringBuilder();
+        List<LeaderboardService.Entry> top = plugin.leaderboards().top(lbCurrent);
+        for (int rank = 1; rank <= 10; rank++) {
+            String col = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#D9DDE6>" : rank == 3 ? "<#FF9D5C>" : "<#5A6072>";
+            sb.append('\n').append(col).append('#').append(rank).append(' ');
+            if (rank <= top.size()) {
+                LeaderboardService.Entry en = top.get(rank - 1);
+                sb.append("<white>").append(Text.escape(en.name())).append(" <#8C93A8>").append(en.display());
+            } else sb.append("<#2A2F3C>———");
         }
-        if (rank == 1) sb.append("\n<#8C93A8>No entries yet");
-        Holo.set(leaderboard, sb.toString());
+        lbBody = sb.toString();
+        lbCountdown = lbPeriod;
+        renderLeaderboard();
+        // flip-in: collapse instantly, then let the client interpolate back to full size
+        float sc = 0.62f;
+        leaderboard.setInterpolationDuration(0);
+        leaderboard.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.Quaternionf(), new org.joml.Vector3f(sc, 0.01f, sc), new org.joml.Quaternionf()));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!leaderboard.isValid()) return;
+            leaderboard.setInterpolationDelay(0);
+            leaderboard.setInterpolationDuration(8);
+            leaderboard.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.Quaternionf(), new org.joml.Vector3f(sc, sc, sc), new org.joml.Quaternionf()));
+        }, 2L);
+        world.spawnParticle(Particle.END_ROD, leaderboard.getLocation().add(0, 1.5, 0), 20, 0.1, 1.2, 1.4, 0.01);
+    }
+
+    /** Called once per second: counts down and refreshes when the timer runs out. */
+    public void tickLeaderboard(int periodSeconds) {
+        lbPeriod = Math.max(5, periodSeconds);
+        if (leaderboard == null || lbCurrent == null) return;
+        if (--lbCountdown <= 0) { plugin.leaderboards().refresh(); updateLeaderboard(); }
+        else renderLeaderboard();
+    }
+
+    private void renderLeaderboard() {
+        var cats = LeaderboardService.Category.values();
+        String next = cats[leaderboardCategory % cats.length].display;
+        double f = 1 - lbCountdown / (double) lbPeriod;
+        Holo.set(leaderboard, "<#FFD45C><bold>🏆 LEADERBOARD</bold>\n<#8C93A8>" + lbCurrent.display + "\n" + lbBody
+                + "\n\n<#5A6072>Next: <#8C93A8>" + next + " <#5A6072>in <white>" + lbCountdown + "s\n" + Holo.bar(f, 20));
     }
 
     /** Called every 40 ticks: advances all spinning parts (clients interpolate smoothly). */
@@ -493,7 +552,7 @@ public final class HubService {
                 int i = plugin.engine().content().generators.indexOf(g);
                 long before = s.data.owned(genId);
                 long lvlBefore = g == null ? 0 : g.level(before);
-                GameEngine.Purchase r = plugin.actions().buyGenerator(p, genId, left ? "1" : s.buyMode);
+                GameEngine.Purchase r = plugin.actions().buyGenerator(p, genId, left && p.isSneaking() ? "1" : s.buyMode);
                 if (r != null && g != null && i >= 0) {
                     Location pad = pad(i);
                     Material accent = ACCENTS[i % ACCENTS.length];

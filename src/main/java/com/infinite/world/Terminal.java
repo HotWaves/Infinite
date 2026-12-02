@@ -101,22 +101,25 @@ public final class Terminal {
         shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 0.85f, true, true));
         shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.2f, 4.9f, 0.2f, 0f, true, false));
         shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.AMETHYST_BLOCK, 0.26f, 0.26f, 0.26f, 4.9f, true, true));
-        // shared hitboxes. An Interaction box is as deep as it is wide, so use small 0.4 cells whose
-        // front face sits just in front of the text plane: a wide/deep box causes parallax and the
-        // ray lands on the row above or below depending on viewing angle.
-        final float cell = 0.4f;
+        // shared hitboxes. Interaction boxes are axis-aligned and as deep as they are wide, so use thin
+        // 0.2 cells centred ON the panel plane: the front face lands right at the text (no box floating
+        // in front of it) and the shallow depth removes the row-above/below parallax.
+        final float cell = 0.2f;
+        final int cols = 19;   // 3.8 blocks
+        double x0 = -cols * cell / 2 + cell / 2;
         for (int r = 0; r < ROWS; r++) {
-            for (int c = 0; c < 10; c++) {
-                Interaction in = Holo.hitbox(world, at(-1.8 + cell / 2 + c * cell, rowY(r) - ROW_GAP / 2, cell / 2), cell, (float) ROW_GAP);
+            for (int c = 0; c < cols; c++) {
+                Interaction in = Holo.hitbox(world, at(x0 + c * cell, rowY(r) - ROW_GAP / 2, 0.0), cell, (float) ROW_GAP);
                 shared.add(in);
                 rowHit.put(in.getUniqueId(), r);
             }
         }
         int[] codes = {-1, -2, -3};
-        for (int c = 0; c < 9; c++) {
-            Interaction in = Holo.hitbox(world, at(-1.8 + cell / 2 + c * cell, 0.55, cell / 2), cell, 0.4f);
+        for (int c = 0; c < cols; c++) {
+            Interaction in = Holo.hitbox(world, at(x0 + c * cell, 0.55, 0.0), cell, 0.4f);
             shared.add(in);
-            rowHit.put(in.getUniqueId(), codes[c / 3]);
+            int third = Math.min(2, c * 3 / cols);
+            rowHit.put(in.getUniqueId(), codes[third]);
         }
     }
 
@@ -125,11 +128,11 @@ public final class Terminal {
     public void addPlayer(Player p) {
         removePlayer(p);
         TextDisplay[] t = new TextDisplay[ROWS + 3];
-        t[0] = Holo.text(world, at(0, 4.35, 0.08), true, false, 0.9f);
+        t[0] = Holo.text(world, at(0, 4.3, 0.08), true, false, 0.7f);
         for (int r = 0; r < ROWS; r++) t[r + 1] = Holo.text(world, at(0, rowY(r) - 0.09, 0.08), true, false, 0.6f);
         t[ROWS + 1] = Holo.text(world, at(0, 0.6, 0.08), true, false, 0.55f);
-        t[ROWS + 2] = Holo.text(world, at(3.75, 1.0, 0.08), true, false, 0.5f);
-        t[ROWS + 2].setLineWidth(230);
+        t[ROWS + 2] = Holo.text(world, at(3.75, 1.0, 0.08), true, false, 0.45f);
+        t[ROWS + 2].setLineWidth(210);
         for (TextDisplay d : t) {
             if (d != t[ROWS + 2]) d.setAlignment(TextDisplay.TextAlignment.CENTER);
             else d.setAlignment(TextDisplay.TextAlignment.LEFT);
@@ -176,21 +179,21 @@ public final class Terminal {
             shown.add(r);
             boolean isSel = r != null && sel != null && sel == start + i;
             if (isSel) selRow = r;
-            Holo.set(t[i + 1], r == null ? "" : isSel ? "<#FFD45C>› </#FFD45C>" + r.text() + "<#FFD45C> ‹" : r.text());
+            Holo.fit(t[i + 1], r == null ? "" : isSel ? "<#FFD45C>› </#FFD45C>" + r.text() + "<#FFD45C> ‹" : r.text(), 0.6f, 3.7);
             t[i + 1].setBackgroundColor(isSel ? org.bukkit.Color.fromARGB(90, 255, 212, 92) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         if (sel != null && sel < rows.size() && selRow == null) selRow = rows.get(sel);
         lastRows.put(p.getUniqueId(), shown);
-        Holo.set(t[0], title + "\n<#8C93A8><italic>" + subtitle);
+        Holo.fit(t[0], title + "\n<#8C93A8><italic>" + subtitle, 0.7f, 3.7);
         StringBuilder tabsLine = new StringBuilder();
         for (int i = 0; i < vis.size(); i++) {
             if (i > 0) tabsLine.append(" <#2A2F3C>│ ");
             String n = Text.strip(vis.get(i).name());
             tabsLine.append(i == st[0] ? "<#4FD8FF><bold>" + n + "</bold>" : "<#5A6072>" + n);
         }
-        Holo.set(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
+        Holo.fit(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
                 + "      <#8C93A8>Switch tab ⟳ <#5A6072>Page " + (st[1] + 1) + "/" + pages + "      "
-                + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶"));
+                + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶"), 0.55f, 3.8);
         List<String> lore = selRow != null && selRow.lore() != null ? selRow.lore().get() : null;
         StringBuilder li = new StringBuilder();
         if (lore != null) {
