@@ -706,9 +706,9 @@ public final class HubService {
     private Tip bestTip(PlayerSession s, String goalKey) {
         GameEngine e = plugin.engine();
         // permanent progress first: research and Energy Shop purchases are cheap, permanent and easy to forget
-        UpgradeDef rp = cheapestAffordable(s, "research");
+        UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
         if (rp != null) return new Tip("research " + Text.strip(rp.name()) + " (Research Lab)", "terminal:1", "Research " + Text.strip(rp.name()), rp.id());
-        UpgradeDef shop = cheapestAffordable(s, "prestige_shop");
+        UpgradeDef shop = bestPermanent(s, "prestige_shop", 0);
         if (shop != null) return new Tip("buy " + Text.strip(shop.name()) + " (Energy Shop)", "terminal:2", "Buy " + Text.strip(shop.name()), shop.id());
         if (goalKey.endsWith("_count")) return new Tip("reset at the Ascension Core", "terminal:2", "Ascension Core", null);
         double income = Math.max(1e-9, s.income().doubleValue());
@@ -735,16 +735,7 @@ public final class HubService {
         for (var u : e.content().tree("upgrades")) {
             GameEngine.Status st = e.upgradeStatus(s, u);
             if (st != GameEngine.Status.OK && st != GameEngine.Status.NOT_ENOUGH) continue;
-            double gain = 0;
-            for (var ef : u.effects()) {
-                String stat = ef.stat();
-                if (stat.startsWith("production.gen.") && ef.mode() == com.infinite.model.Effect.Mode.MULT)
-                    gain += s.generatorIncome(stat.substring("production.gen.".length())).doubleValue() * (ef.value() - 1);
-                else if ((stat.equals("production.global") || stat.equals("production.generators")) && ef.mode() == com.infinite.model.Effect.Mode.MULT)
-                    gain += income * (ef.value() - 1);
-                else if ((stat.equals("production.global") || stat.equals("production.generators")) && ef.mode() == com.infinite.model.Effect.Mode.ADD)
-                    gain += income * ef.value() / (1 + s.stats().additive(stat));
-            }
+            double gain = value(s, u) * income;   // same value model as research / Energy Shop tips
             if (gain <= 0) continue;
             double cost = e.upgradeCost(s, u).doubleValue();
             double score = score(cost, gain, cash + stored, income);
@@ -756,16 +747,58 @@ public final class HubService {
         return best;
     }
 
-    private UpgradeDef cheapestAffordable(PlayerSession s, String tree) {
+    /**
+     * Best node of a permanent tree (research, Energy Shop): highest estimated value per cost, counting the
+     * wait until it is affordable ({@code rate} = currency per second, 0 = only what you have now). Returns
+     * it only when it can be bought right now; otherwise null (the tip falls back to cash purchases).
+     */
+    private UpgradeDef bestPermanent(PlayerSession s, String tree, double rate) {
         GameEngine e = plugin.engine();
         UpgradeDef best = null;
-        BigDecimal bestCost = null;
+        double bestScore = Double.MAX_VALUE;
         for (UpgradeDef u : e.content().tree(tree)) {
-            if (e.upgradeStatus(s, u) != GameEngine.Status.OK) continue;
-            BigDecimal c = e.upgradeCost(s, u);
-            if (bestCost == null || c.compareTo(bestCost) < 0) { best = u; bestCost = c; }
+            GameEngine.Status st = e.upgradeStatus(s, u);
+            if (st != GameEngine.Status.OK && !(st == GameEngine.Status.NOT_ENOUGH && rate > 0)) continue;
+            double value = value(s, u);
+            if (value <= 0) continue;
+            double cost = e.upgradeCost(s, u).doubleValue();
+            double have = s.data.balance(u.currency()).doubleValue();
+            double score = cost / value + (rate > 0 ? Math.max(0, cost - have) / rate : 0);
+            if (score < bestScore) { bestScore = score; best = u; }
         }
-        return best;
+        return best != null && e.upgradeStatus(s, best) == GameEngine.Status.OK ? best : null;
+    }
+
+    /** Rough "how much faster does this make me" estimate (0.5 = +50% progress speed) for one more level. */
+    private double value(PlayerSession s, UpgradeDef u) {
+        double income = Math.max(1e-9, s.income().doubleValue());
+        double v = 0;
+        for (var ef : u.effects()) {
+            String stat = ef.stat();
+            boolean mult = ef.mode() == com.infinite.model.Effect.Mode.MULT, add = ef.mode() == com.infinite.model.Effect.Mode.ADD;
+            boolean flag = ef.mode() == com.infinite.model.Effect.Mode.FLAG;
+            if (flag && s.stats().has(stat)) continue;   // already unlocked
+            if (stat.startsWith("production.gen.") && mult)
+                v += s.generatorIncome(stat.substring("production.gen.".length())).doubleValue() / income * (ef.value() - 1);
+            else if ((stat.equals("production.global") || stat.equals("production.generators")) && mult) v += ef.value() - 1;
+            else if ((stat.equals("production.global") || stat.equals("production.generators")) && add) v += ef.value() / (1 + s.stats().additive(stat));
+            else if (stat.equals("cost.generators") && mult) v += (1 / ef.value() - 1) * 0.6;
+            else if (stat.equals("cost.upgrades") && mult) v += (1 / ef.value() - 1) * 0.3;
+            else if (stat.equals("prestige.core_bonus")) {
+                double cores = s.data.balance(Currency.ENERGY_CORES).doubleValue();
+                double eff = Math.pow(Math.max(cores, 10), plugin.engine().content().settings.coreBonusExponent());
+                double now = (plugin.engine().content().settings.coreBonusPercent() + s.stats().additive(stat)) / 100.0;
+                v += eff * (ef.value() / 100.0) / (1 + now * eff);
+            }
+            else if (stat.startsWith("gain.")) v += (mult ? ef.value() - 1 : ef.value() / (1 + s.stats().additive(stat))) * 0.5;
+            else if (stat.equals("research.speed")) v += ef.value() / (1 + s.stats().additive(stat)) * 0.3;
+            else if (stat.startsWith("unlock.auto_") || stat.startsWith("keep.tree.")) v += 0.5;
+            else if (stat.equals("unlock.overclock")) v += 0.3;
+            else if (stat.startsWith("unlock.")) v += 0.15;
+            else if (stat.startsWith("quantum.") || stat.startsWith("retain.")) v += 0.3 * ef.value();
+            else v += 0.03;   // offline, storage, overclock tuning...: nice, but not progress
+        }
+        return v;
     }
 
     private static double score(double cost, double gain, double have, double income) {
