@@ -67,6 +67,7 @@ public final class HubService {
     private final Map<UUID, Map<String, TextDisplay>> holograms = new HashMap<>();
     private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
     private TextDisplay leaderboard;
+    private final Map<UUID, net.kyori.adventure.bossbar.BossBar> goalBars = new HashMap<>();
     private int leaderboardCategory;
     private int lbCountdown;
     private int lbPeriod = 60;
@@ -332,6 +333,8 @@ public final class HubService {
     }
 
     public void removePlayer(Player p) {
+        var gb = goalBars.remove(p.getUniqueId());
+        if (gb != null) p.hideBossBar(gb);
         Map<String, TextDisplay> map = holograms.remove(p.getUniqueId());
         if (map != null) map.values().forEach(Entity::remove);
         List<Set<MachineModel.Part>> state = seen.remove(p.getUniqueId());
@@ -363,6 +366,7 @@ public final class HubService {
         }
         for (Station st : Station.values()) Holo.set(map.get("st:" + st.name()), stationText(p, s, st));
         Holo.set(map.get("board"), boardText(p, s));
+        updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
     }
 
@@ -436,15 +440,9 @@ public final class HubService {
         for (Currency c : new Currency[]{Currency.ENERGY_CORES, Currency.RESEARCH_POINTS, Currency.QUANTUM_SHARDS, Currency.COSMIC_ESSENCE})
             if (s.data.balance(c).signum() > 0) cur.append("   ").append(c.color).append(c.symbol).append(' ').append(NumberFormatter.format(s.data.balance(c)));
         if (!cur.isEmpty()) sb.append('\n').append(cur.toString().trim());
-        String goal = null;
-        for (GeneratorDef g : e.content().generators) if (!e.generatorUnlocked(s, g)) { goal = Text.strip(g.name()) + " — " + String.join(", ", g.unlock().describe()); break; }
-        LayerDef l = e.content().layers.getFirst();
-        if (goal == null && !e.layerUnlocked(s, l)) goal = l.name() + " — " + String.join(", ", l.unlock().describe());
-        if (goal != null) sb.append("\n<#FFD45C>Next goal <white>").append(goal);
         if (e.eventMultiplier().compareTo(BigDecimal.ONE) > 0)
             sb.append("\n<gradient:#FFD45C:#FF6BE6>EVENT x").append(NumberFormatter.format(e.eventMultiplier())).append("</gradient> <#8C93A8>")
                     .append(NumberFormatter.duration(e.eventRemainingMs() / 1000));
-        sb.append("\n<#5A6072>Machines: click to buy · sneak+left x1 · sneak+right change amount (").append(s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode).append(")");
         return sb.toString();
     }
 
@@ -471,6 +469,45 @@ public final class HubService {
     }
 
     /** Rotates to the next category and plays the flip-in animation. */
+    /** "Next goal" boss bar: the next locked generator (or first reset layer) and progress toward it. */
+    private void updateGoalBar(Player p, PlayerSession s) {
+        GameEngine e = plugin.engine();
+        String name = null;
+        com.infinite.model.Requirement req = null;
+        for (GeneratorDef g : e.content().generators)
+            if (!e.generatorUnlocked(s, g)) { name = Text.strip(g.name()); req = g.unlock(); break; }
+        LayerDef l = e.content().layers.getFirst();
+        if (name == null && !e.layerUnlocked(s, l)) { name = Text.strip(l.name()); req = l.unlock(); }
+        var bar = goalBars.get(p.getUniqueId());
+        if (name == null) {
+            if (bar != null) { p.hideBossBar(bar); goalBars.remove(p.getUniqueId()); }
+            return;
+        }
+        double sum = 0;
+        int n = 0;
+        for (var c : req.conditions()) {
+            n++;
+            BigDecimal actual = e.metric(s, c.key());
+            if (c.test(actual)) { sum += 1; continue; }
+            if (c.value().signum() > 0 && actual.signum() > 0) {
+                // log scale so huge targets (10Qa) still show visible movement
+                double a = Math.log10(actual.doubleValue() + 1), t = Math.log10(c.value().doubleValue() + 1);
+                sum += t <= 0 ? 0 : Math.max(0, Math.min(1, a / t));
+            }
+        }
+        float progress = n == 0 ? 1f : (float) Math.max(0, Math.min(1, sum / n));
+        var title = Text.mm("<#FFD45C><bold>NEXT GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#8C93A8>"
+                + Text.escape(String.join(", ", req.describe())) + " <#5A6072>(" + Math.round(progress * 100) + "%)");
+        if (bar == null) {
+            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_20);
+            goalBars.put(p.getUniqueId(), bar);
+            p.showBossBar(bar);
+        } else {
+            if (!title.equals(bar.name())) bar.name(title);
+            if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
+        }
+    }
+
     public void updateLeaderboard() {
         if (leaderboard == null || !leaderboard.isValid()) return;
         var cats = LeaderboardService.Category.values();
