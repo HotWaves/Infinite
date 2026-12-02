@@ -64,8 +64,10 @@ public final class TerminalContent {
     }
 
     /** Upgrades that only improve the Collector (storage size, manual-collect bonus). */
-    private static boolean collectorOnly(UpgradeDef u) {
-        if (u.effects().isEmpty()) return false;
+    private boolean collectorOnly(UpgradeDef u) {
+        // only cash upgrades are hidden, and never one that another node needs as a prerequisite
+        if (!u.tree().equals("upgrades") || u.effects().isEmpty()) return false;
+        for (UpgradeDef o : e().content().upgradeById.values()) if (o.prerequisites().containsKey(u.id())) return false;
         for (Effect ef : u.effects()) if (!ef.stat().startsWith("storage.") && !ef.stat().startsWith("collect.")) return false;
         return true;
     }
