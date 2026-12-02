@@ -9,7 +9,13 @@ import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.Material;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.util.Vector;
@@ -43,6 +49,7 @@ public final class Tutorial {
     private final List<Step> steps;
     private final Map<UUID, BossBar> bars = new HashMap<>();
     private final Map<UUID, TextDisplay> markers = new HashMap<>();
+    private final Map<UUID, ItemDisplay> arrows = new HashMap<>();
     private final Map<UUID, Integer> shownStep = new HashMap<>();
     private int tick;
 
@@ -53,22 +60,22 @@ public final class Tutorial {
                 new Step("Welcome to INFINITE", "Walk to the Basic Generator", "pad:0", List.of(
                         "You run a power empire. <white>Generators</white> make cash every",
                         "second, and cash buys more generators. That's the whole loop.",
-                        "Follow the " + H + "yellow arrow</#FFD98A> to your first machine."),
+                        "Follow the " + H + "glowing arrow</#FFD98A> to your first machine."),
                         s -> false /* completed by proximity, see tick() */),
-                new Step("Buy a generator", "Right-click the machine to buy a Basic Generator", "pad:0", List.of(
-                        "<white>Right-click</white> a machine to buy it (or left-click: same thing).",
-                        "The hologram above it shows the price, your income and its level.",
-                        "Each one you buy makes the next a little more expensive."),
-                        s -> s.data.counterLong(com.infinite.data.PlayerData.C_PURCHASES) >= 1),
                 new Step("Collect your cash", "Click the Collector to bank your income", "station:COLLECTOR", List.of(
-                        "Income does not go to your wallet on its own: it piles up in",
-                        "the <white>Collector</white>. When it is full, production is wasted!",
+                        "You already own one Basic Generator: it has been making cash",
+                        "since you joined. Income piles up in the <white>Collector</white>, not your wallet.",
                         "Click it to move the stored cash into your balance."),
                         s -> s.data.counterLong(com.infinite.data.PlayerData.C_COLLECTS) >= 1),
+                new Step("Buy a generator", "Buy a second Basic Generator ($10)", "pad:0", List.of(
+                        "<white>Click</white> a machine to buy it. The hologram above it shows",
+                        "the price, your income and its level. Not enough cash yet?",
+                        "Wait a few seconds and collect again at the Collector."),
+                        s -> s.data.owned("basic") >= 2),
                 new Step("Grow the line", "Own 10 Basic Generators", "pad:0", List.of(
-                        "Buy more Basic Generators. Every <white>25</white> of the same machine",
-                        "<white>doubles</white> its output and upgrades the model you see.",
-                        "Remember to collect from the Collector between purchases."),
+                        "Keep buying Basic Generators, collecting at the Collector",
+                        "whenever you run out of cash. Every <white>25</white> of the same machine",
+                        "<white>doubles</white> its output and upgrades the model you see."),
                         s -> s.data.owned("basic") >= 10),
                 new Step("The Upgrade Forge", "Buy Power Grid at the Upgrade Forge", "terminal:0", List.of(
                         "The <white>Upgrade Forge</white> on the west wall sells permanent boosts.",
@@ -115,6 +122,16 @@ public final class Tutorial {
         try { return Math.max(0, Math.min(steps.size(), Integer.parseInt(v))); } catch (NumberFormatException e) { return 0; }
     }
 
+    /** The upgrade the current step asks for, or null. While the tutorial runs, boards show only this one. */
+    public String focusUpgrade(PlayerSession s) {
+        int i = step(s);
+        if (i < 0 || i >= steps.size()) return null;
+        String o = steps.get(i).objective();
+        if (o.contains("Power Grid")) return "power_grid";
+        if (o.contains("Copper Coils")) return "basic_coils";
+        return "";
+    }
+
     public boolean active(PlayerSession s) { int i = step(s); return i >= 0 && i < steps.size(); }
 
     public void skip(Player p) {
@@ -145,6 +162,7 @@ public final class Tutorial {
         if (b != null) p.hideBossBar(b);
         TextDisplay m = markers.remove(p.getUniqueId());
         if (m != null) m.remove();
+        hideArrow(p);
         shownStep.remove(p.getUniqueId());
     }
 
@@ -173,7 +191,8 @@ public final class Tutorial {
             Location at = target.clone().add(0, markerHeight(st.target()) + ((tick / 4) % 2 == 0 ? 0.25 : 0), 0);
             m.teleport(at);
         }
-        if (dist > 3.5) {
+        if (dist <= 3.5) hideArrow(p);
+        else {
             arrow(p, target);
             if (tick % 2 == 0) p.sendActionBar(Text.mm(H + compass(p, target) + " " + T + Text.strip(targetName(st.target())) + D + " · " + (int) Math.round(dist) + "m"));
         }
@@ -209,7 +228,7 @@ public final class Tutorial {
         p.sendMessage(Text.mm(" " + H + "<bold>" + st.title()));
         for (String l : st.briefing()) p.sendMessage(Text.mm(" " + T + l));
         p.sendMessage(Text.mm(" " + G + "➜ Objective: <white>" + st.objective()));
-        p.sendMessage(Text.mm(D + " Follow the yellow arrow · /infinite tutorial skip"));
+        p.sendMessage(Text.mm(D + " Follow the glowing arrow · /infinite tutorial skip"));
         p.showTitle(Title.title(Text.mm(H + st.title()), Text.mm(T + st.objective()),
                 Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(2200), Duration.ofMillis(500))));
         p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.4f);
@@ -261,24 +280,45 @@ public final class Tutorial {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
-    /** A chevron of dust particles floating in front of the player, pointing at the target. */
+    /**
+     * A spectral-arrow item floating in front of the player at chest height, lying flat and turned to point at
+     * the target. The item sprite points up-right, so it is turned -45° to point along +x, laid flat, then yawed.
+     */
     private void arrow(Player p, Location target) {
-        Location eye = p.getLocation().add(0, 1.1, 0);
-        Vector dir = target.clone().add(0, 1, 0).toVector().subtract(eye.toVector());
-        dir.setY(Math.max(-0.4, Math.min(0.4, dir.getY() / Math.max(1, dir.length()))));
-        dir.setY(0);
+        Location base = p.getLocation();
+        Vector dir = target.toVector().subtract(base.toVector()).setY(0);
         if (dir.lengthSquared() < 0.01) return;
         dir.normalize();
-        Vector side = new Vector(-dir.getZ(), 0, dir.getX());
-        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(255, 217, 138), 0.9f);
-        Location start = eye.clone().add(dir.clone().multiply(1.4));
-        for (int k = 0; k < 6; k++) p.spawnParticle(Particle.DUST, start.clone().add(dir.clone().multiply(k * 0.15)), 1, 0, 0, 0, 0, dust);
-        Location tip = start.clone().add(dir.clone().multiply(0.75));
-        for (int k = 1; k <= 3; k++) {
-            Vector back = dir.clone().multiply(-0.13 * k);
-            p.spawnParticle(Particle.DUST, tip.clone().add(back).add(side.clone().multiply(0.13 * k)), 1, 0, 0, 0, 0, dust);
-            p.spawnParticle(Particle.DUST, tip.clone().add(back).add(side.clone().multiply(-0.13 * k)), 1, 0, 0, 0, 0, dust);
-        }
+        Location at = base.clone().add(0, 1.0, 0).add(dir.clone().multiply(1.8));
+        at.setYaw(0);
+        at.setPitch(0);
+        ItemDisplay a = arrows.get(p.getUniqueId());
+        if (a == null || !a.isValid() || !a.getWorld().equals(p.getWorld())) {
+            if (a != null) a.remove();
+            a = p.getWorld().spawn(at, ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.SPECTRAL_ARROW));
+                d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                d.setPersistent(false);
+                d.setVisibleByDefault(false);
+                d.setBrightness(new Display.Brightness(15, 15));
+                d.setTeleportDuration(3);
+                d.setGlowing(true);
+                d.setGlowColorOverride(Color.fromRGB(255, 217, 138));
+            });
+            p.showEntity(plugin, a);
+            arrows.put(p.getUniqueId(), a);
+        } else a.teleport(at);
+        float theta = (float) Math.atan2(-dir.getZ(), dir.getX());
+        Quaternionf rot = new Quaternionf().rotateY(theta).rotateX((float) -Math.PI / 2).rotateZ((float) -Math.PI / 4);
+        float bob = (tick / 2) % 2 == 0 ? 0f : 0.06f;
+        a.setInterpolationDelay(0);
+        a.setInterpolationDuration(3);
+        a.setTransformation(new Transformation(new Vector3f(0, bob, 0), rot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
+    }
+
+    private void hideArrow(Player p) {
+        ItemDisplay a = arrows.remove(p.getUniqueId());
+        if (a != null) a.remove();
     }
 
     /** Eight-way arrow relative to where the player is looking. */

@@ -258,7 +258,7 @@ public final class HubService {
         List<GeneratorDef> gens = plugin.engine().content().generators;
         for (int i = 0; i < Math.min(10, gens.size()); i++) {
             Location c = pad(i);
-            machines.add(new MachineModel(world, c, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)), ACCENTS[i % ACCENTS.length]));
+            machines.add(new MachineModel(world, c, machineBlocks.get(Math.min(i, machineBlocks.size() - 1)), ACCENTS[i % ACCENTS.length], i));
             var hit = Holo.hitbox(world, c, 3.2f, 3.9f);
             shared.add(hit);
             genHitboxes.put(hit.getUniqueId(), gens.get(i).id());
@@ -310,7 +310,7 @@ public final class HubService {
     private void buildTerminals() {
         // west wall faces east, east wall faces west
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 0.5), new Vector(1, 0, 0),
-                "<#4FD8FF><bold>UPGRADE FORGE", "Boosts bought with cash", List.of("Spend cash on boosts that last", "until your next prestige.", "", "<#5CFF9D>▶<#8C93A8> affordable  <#FF5C5C>✖<#8C93A8> too expensive", "<#5CFF9D>✔<#8C93A8> maxed  <#5A6072>🔒<#8C93A8> locked"), content.upgradeTabs()));
+                "<#4FD8FF><bold>UPGRADE FORGE", "Boosts bought with cash", List.of("Spend cash on boosts that last", "until your next prestige.", "", "<#7FE8B6>◆<#A3AEC7> affordable   <#6B7488>◇<#A3AEC7> too expensive", "<#7FE8B6>✔<#A3AEC7> maxed   <#7FD4FF>●<#A3AEC7> level dots"), content.upgradeTabs()));
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 9.5), new Vector(1, 0, 0),
                 "<#B98CFF><bold>RESEARCH LAB", "Science that survives every prestige", List.of("Research Points (✎) trickle in", "over time once the lab unlocks.", "", "Each branch is a tech tree:", "finish nodes to reveal the next."), content.researchTabs()));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 0.5), new Vector(-1, 0, 0),
@@ -401,19 +401,25 @@ public final class HubService {
         GameEngine e = plugin.engine();
         List<GeneratorDef> gens = e.content().generators;
         List<Set<MachineModel.Part>> state = seen.get(p.getUniqueId());
+        boolean shownLocked = false;
         for (int i = 0; i < machines.size() && i < gens.size(); i++) {
             GeneratorDef g = gens.get(i);
             long owned = s.data.owned(g.id());
             boolean unlocked = e.generatorUnlocked(s, g);
+            // only the NEXT locked machine is shown (as a sealed crate); later ones stay hidden
+            boolean hiddenMachine = !unlocked && owned <= 0 && shownLocked;
+            if (!unlocked && owned <= 0) shownLocked = true;
             int height = owned <= 0 ? 0 : (int) Math.min(4, 1 + g.level(owned));
-            Set<MachineModel.Part> now = MachineModel.visible(unlocked, owned, height);
+            Set<MachineModel.Part> now = hiddenMachine ? EnumSet.noneOf(MachineModel.Part.class) : MachineModel.visible(unlocked, owned, height);
             if (!now.equals(state.get(i))) {
                 if (state.get(i) != null && now.size() > state.get(i).size())
                     p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
                 machines.get(i).apply(plugin, p, state.get(i), now);
                 state.set(i, now);
             }
-            Holo.set(map.get("gen:" + g.id()), generatorText(s, g, unlocked));
+            TextDisplay label = map.get("gen:" + g.id());
+            Holo.set(label, hiddenMachine ? "" : generatorText(s, g, unlocked));
+            if (label != null) label.setBackgroundColor(hiddenMachine ? org.bukkit.Color.fromARGB(0, 0, 0, 0) : org.bukkit.Color.fromARGB(150, 8, 10, 18));
         }
         for (Station st : Station.values()) Holo.set(map.get("st:" + st.name()), stationText(p, s, st));
         Holo.set(map.get("board"), boardText(p, s));
@@ -425,7 +431,7 @@ public final class HubService {
 
     private String generatorText(PlayerSession s, GeneratorDef g, boolean unlocked) {
         GameEngine e = plugin.engine();
-        if (!unlocked) return "<#5A6072>🔒 <bold>LOCKED</bold>\n<#8C93A8>" + String.join("\n", g.unlock().describe());
+        if (!unlocked) return "<#A3AEC7>🔒 " + Text.strip(g.name()) + "\n<#FFD98A>" + String.join("\n", g.unlock().describe());
         long owned = s.data.owned(g.id());
         String mode = s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode;
         StringBuilder sb = new StringBuilder();
@@ -497,7 +503,11 @@ public final class HubService {
         return sb.toString();
     }
 
-    /** "Next goal" boss bar: the next locked generator (or first reset layer) and progress toward it. */
+    /**
+     * "Next goal" boss bar. The goal (next locked generator, else the first reset layer) is split into 10
+     * checkpoints between where the player stood when the goal started and the target, so there is always a
+     * near, concrete step, plus a tip for the best thing to do right now.
+     */
     private void updateGoalBar(Player p, PlayerSession s) {
         GameEngine e = plugin.engine();
         if (tutorial != null && tutorial.active(s)) {   // the tutorial's own bar takes this slot
@@ -508,37 +518,77 @@ public final class HubService {
         String name = null;
         com.infinite.model.Requirement req = null;
         for (GeneratorDef g : e.content().generators)
-            if (!e.generatorUnlocked(s, g)) { name = Text.strip(g.name()); req = g.unlock(); break; }
+            if (!e.generatorUnlocked(s, g)) { name = "Unlock " + Text.strip(g.name()); req = g.unlock(); break; }
         LayerDef l = e.content().layers.getFirst();
-        if (name == null && !e.layerUnlocked(s, l)) { name = Text.strip(l.name()); req = l.unlock(); }
+        if (name == null && !e.layerUnlocked(s, l)) { name = "Unlock " + Text.strip(l.name()); req = l.unlock(); }
         var bar = goalBars.get(p.getUniqueId());
         if (name == null) {
             if (bar != null) { p.hideBossBar(bar); goalBars.remove(p.getUniqueId()); }
             return;
         }
-        double sum = 0;
-        int n = 0;
-        for (var c : req.conditions()) {
-            n++;
-            BigDecimal actual = e.metric(s, c.key());
-            if (c.test(actual)) { sum += 1; continue; }
-            if (c.value().signum() > 0 && actual.signum() > 0) {
-                // log scale so huge targets (10Qa) still show visible movement
-                double a = Math.log10(actual.doubleValue() + 1), t = Math.log10(c.value().doubleValue() + 1);
-                sum += t <= 0 ? 0 : Math.max(0, Math.min(1, a / t));
-            }
+        // first unmet condition is the one we guide toward
+        com.infinite.model.Requirement.Condition cond = null;
+        for (var c : req.conditions()) if (!c.test(e.metric(s, c.key()))) { cond = c; break; }
+        if (cond == null) return;
+        double actual = e.metric(s, cond.key()).doubleValue();
+        double target = cond.value().doubleValue();
+        String startKey = "goal:" + name + ":" + cond.key();
+        double start;
+        try { start = Double.parseDouble(s.data.settingOr(startKey, "")); } catch (NumberFormatException ex) { start = actual; s.data.setting(startKey, Double.toString(actual)); }
+        start = Math.min(start, actual);
+        boolean geometric = start > 0 && target / start >= 20;
+        double[] cp = new double[11];
+        for (int k = 0; k <= 10; k++) {
+            double f = k / 10.0;
+            cp[k] = geometric ? start * Math.pow(target / start, f) : start + (target - start) * f;
+            if (k > 0 && cp[k] >= 1) cp[k] = niceRound(cp[k]);
         }
-        float progress = n == 0 ? 1f : (float) Math.max(0, Math.min(1, sum / n));
-        var title = Text.mm("<#FFD45C><bold>NEXT GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#8C93A8>"
-                + Text.escape(String.join(", ", req.describe())) + " <#5A6072>(" + Math.round(progress * 100) + "%)");
+        cp[10] = target;
+        int step = 1;
+        while (step < 10 && actual >= cp[step]) step++;
+        double lo = cp[step - 1], hi = cp[step];
+        double frac = hi <= lo ? 1 : geometric && lo > 0 && actual > 0
+                ? Math.log(actual / lo) / Math.log(hi / lo) : (actual - lo) / (hi - lo);
+        frac = Math.max(0, Math.min(1, frac));
+        float progress = (float) Math.max(0, Math.min(1, (step - 1 + frac) / 10.0));
+        String stepText = new com.infinite.model.Requirement.Condition(cond.key(), ">=", java.math.BigDecimal.valueOf(Math.ceil(cp[step]))).describe();
+        var title = Text.mm("<#FFD98A><bold>GOAL</bold> <white>" + Text.escape(name) + " <#5A6072>· <#7FD4FF>Step " + step + "/10<#5A6072>: <#C9D2E3>"
+                + Text.escape(stepText) + " <#5A6072>· <#7FE8B6>" + Text.escape(tip(s, cond.key())));
         if (bar == null) {
-            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_20);
+            bar = net.kyori.adventure.bossbar.BossBar.bossBar(title, progress, net.kyori.adventure.bossbar.BossBar.Color.YELLOW, net.kyori.adventure.bossbar.BossBar.Overlay.NOTCHED_10);
             goalBars.put(p.getUniqueId(), bar);
             p.showBossBar(bar);
         } else {
             if (!title.equals(bar.name())) bar.name(title);
             if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
         }
+    }
+
+    /** Rounds to 2 significant digits so checkpoints read as $1.2K, $45M, not $1,237.6. */
+    private static double niceRound(double v) {
+        double mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+        return Math.ceil(v / mag) * mag;
+    }
+
+    /** The most useful action right now for the given goal metric. */
+    private String tip(PlayerSession s, String key) {
+        GameEngine e = plugin.engine();
+        if (key.endsWith("_count")) return "Tip: reset at the Ascension Core";
+        for (var u : e.content().tree("upgrades"))
+            if (e.upgradeStatus(s, u) == GameEngine.Status.OK) return "Tip: buy " + Text.strip(u.name()) + " at the Upgrade Forge";
+        GeneratorDef best = null;
+        double bestRatio = 0;
+        for (GeneratorDef g : e.content().generators) {
+            if (!e.generatorUnlocked(s, g)) continue;
+            var q = e.quote(s, g, "1");
+            if (q.cost().signum() <= 0) continue;
+            double ratio = s.generatorIncome(g.id()).doubleValue() / Math.max(1, s.data.owned(g.id())) / q.cost().doubleValue();
+            if (s.data.owned(g.id()) == 0) ratio = Double.MAX_VALUE / 2;   // a new machine type is always worth it
+            if (best == null || ratio > bestRatio) { best = g; bestRatio = ratio; }
+        }
+        if (s.data.uncollected().signum() > 0 && !e.autoCollectActive(s) && s.data.uncollected().compareTo(s.data.cash()) > 0)
+            return "Tip: collect your cash at the Collector";
+        return best == null ? "Tip: keep collecting" : "Tip: buy " + Text.strip(best.name()) + "s";
     }
 
     // ================================================================== leaderboard
@@ -598,11 +648,11 @@ public final class HubService {
     }
 
     private String lbRowText(int rank, List<LeaderboardService.Entry> top) {
-        String col = rank == 1 ? "<#FFD45C><bold>" : rank == 2 ? "<#D9DDE6><bold>" : rank == 3 ? "<#FF9D5C><bold>" : "<#5A6072>";
-        String medal = rank == 1 ? "🥇 " : rank == 2 ? "🥈 " : rank == 3 ? "🥉 " : "";
-        if (rank > top.size()) return col + "#" + rank + "</bold> <#2A2F3C>— — —";
+        String col = rank == 1 ? "<#FFD45C>" : rank == 2 ? "<#D9DDE6>" : rank == 3 ? "<#FF9D5C>" : "<#5A6072>";
+        String num = col + (rank <= 3 ? "<b>#" + rank + "</b>" : "#" + rank);
+        if (rank > top.size()) return num + " <#2A2F3C>— — —";
         LeaderboardService.Entry en = top.get(rank - 1);
-        return medal + col + "#" + rank + "</bold> <white>" + Text.escape(en.name()) + " <#8C93A8>" + en.display();
+        return num + " <white>" + Text.escape(en.name()) + " <#8C93A8>" + en.display();
     }
 
     /** Rotates to the next category; each row wipes out to the right and the new one wipes in from the left. */

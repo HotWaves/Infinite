@@ -42,12 +42,19 @@ public final class TerminalContent {
 
     private List<Row> treeRows(PlayerSession s, String tree, String branch, String category) {
         List<Row> rows = new ArrayList<>();
+        // during the tutorial the cash board only shows the upgrade the current step asks for
+        String focus = tree.equals("upgrades") && plugin.hub().tutorial() != null ? plugin.hub().tutorial().focusUpgrade(s) : null;
+        int hidden = 0;
         for (UpgradeDef u : e().content().tree(tree)) {
             if (branch != null && !branch.equals(u.branch())) continue;
             if (category != null && !category.equalsIgnoreCase(u.category())) continue;
+            if (focus != null && !u.id().equals(focus) && s.data.level(u.id()) == 0) continue;
+            GameEngine.Status st = e().upgradeStatus(s, u);
+            if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE) { hidden++; continue; }
             rows.add(upgradeRow(s, u));
         }
-        if (rows.isEmpty()) rows.add(Row.info(LABEL + "Nothing here yet."));
+        if (rows.isEmpty()) rows.add(Row.info(LABEL + (focus != null ? "Follow the tutorial to unlock this board." : "Nothing here yet.")));
+        if (hidden > 0 && focus == null) rows.add(Row.info(DIM + "+" + hidden + " more unlock as you progress"));
         return rows;
     }
 
@@ -181,8 +188,10 @@ public final class TerminalContent {
 
     private List<Row> layerRows(Player viewer, PlayerSession s) {
         List<Row> rows = new ArrayList<>();
+        boolean shownLocked = false;
         for (LayerDef l : e().content().layers) {
             boolean unlocked = e().layerUnlocked(s, l);
+            if (!unlocked) { if (shownLocked) continue; shownLocked = true; }
             BigDecimal pending = e().pendingReward(s, l);
             boolean ready = unlocked && pending.signum() > 0 && pending.compareTo(l.minimumReward()) >= 0;
             boolean isArmed = l.id().equals(armed.get(viewer.getUniqueId())) && armedUntil.getOrDefault(viewer.getUniqueId(), 0L) > e().now();
