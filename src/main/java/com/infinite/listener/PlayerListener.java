@@ -68,11 +68,16 @@ public final class PlayerListener implements Listener {
         }
         plugin.hud().create(p);
         giveMenuItem(p);
+        if (plugin.hub().enabled()) {
+            p.teleport(plugin.hub().spawn());
+            plugin.hub().addPlayer(p);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent e) {
         plugin.hud().remove(e.getPlayer().getUniqueId(), null);
+        plugin.hub().removePlayer(e.getPlayer());
         plugin.players().detach(e.getPlayer());
         plugin.players().discardPreload(e.getPlayer().getUniqueId());
     }
@@ -125,7 +130,7 @@ public final class PlayerListener implements Listener {
 
     @EventHandler
     public void onRespawn(org.bukkit.event.player.PlayerRespawnEvent e) {
-        giveMenuItem(e.getPlayer());
+        plugin.getServer().getScheduler().runTask(plugin, () -> giveMenuItem(e.getPlayer()));
     }
 
     // ------------------------------------------------------------------ chat title

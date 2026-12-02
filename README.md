@@ -9,6 +9,17 @@ An incremental generator game for **Paper 26.2** (Java 25): buy generators, grow
 ```
 Output: `build/libs/INFINITE-1.0.0.jar`. Drop it into `plugins/`. HikariCP, SQLite and the MySQL driver are fetched by Paper's library loader on first start (listed in `plugin.yml`), so the jar itself stays small.
 
+## The hub
+
+Players spawn in a shared **void-world hub** (`world:` in `config.yml`). Everyone stands in the same build, but progress is personal:
+
+- **10 generator pads** (front row, then a raised back row). Your machine on each pad is a client-side build that only you see, and it grows taller with every level (every 25 owned). Above it is a hologram only you see, showing owned count, $/s, progress to the next ×2 and the next price. **Right-click** to buy in your buy mode, **left-click** to buy 1, **sneak + right-click** to change the buy mode (x1/x10/x100/MAX).
+- **Stations**: Collector (storage bar; click to collect), Upgrades, Prestige Altar (pending cores; click twice to confirm, sneak-click for all layers), Research Lab, and Automation (on/off status of each feature).
+- **Your empire board** on the back wall shows cash, income, multiplier, currencies and your next goal. A shared **Top Earners** hologram stands near spawn.
+- The hub is protected: no breaking, placing, damage or hunger, and falling into the void returns you to spawn. Admins in creative mode can edit the build.
+
+Menus are only used for long lists (upgrade, research and quantum shops, automation settings, layers).
+
 ## Gameplay loop
 
 1. Start with one Basic Generator ($1/s). Production fills **storage** (120s of income by default) — collect it from the menu, or unlock **Auto Collect**.

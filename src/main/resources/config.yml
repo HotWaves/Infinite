@@ -78,6 +78,15 @@ hud:
     - '<event>'
     - '<dark_gray>――――――――――――――'
 
+# Shared void-world hub. Everyone stands in the same build; machines and holograms are
+# personal (each player only sees their own). Generator pads: right-click buy, left-click buy 1,
+# sneak + right-click change buy amount. Admins in creative mode can edit the build.
+world:
+  enabled: true
+  name: infinite
+  # Core block of each generator's machine, in generator order (machines grow with level).
+  machine-blocks: [COPPER_BLOCK, IRON_BLOCK, EMERALD_BLOCK, AMETHYST_BLOCK, CRYING_OBSIDIAN, LAPIS_BLOCK, GOLD_BLOCK, OBSIDIAN, DIAMOND_BLOCK, NETHERITE_BLOCK]
+
 menu-item:
   enabled: true
   slot: 8

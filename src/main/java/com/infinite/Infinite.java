@@ -48,6 +48,7 @@ public final class Infinite extends JavaPlugin {
     private AutomationService automation;
     private LeaderboardService leaderboards;
     private HudService hud;
+    private com.infinite.world.HubService hub;
     private PlayerListener playerListener;
     private Theme theme;
     private final List<BukkitTask> tasks = new ArrayList<>();
@@ -91,6 +92,10 @@ public final class Infinite extends JavaPlugin {
         hud = new HudService(this);
         configureHud();
 
+        hub = new com.infinite.world.HubService(this);
+        hub.enable();
+        getServer().getPluginManager().registerEvents(new com.infinite.world.HubListener(this), this);
+
         playerListener = new PlayerListener(this);
         getServer().getPluginManager().registerEvents(playerListener, this);
         getServer().getPluginManager().registerEvents(new MenuListener(), this);
@@ -111,6 +116,7 @@ public final class Infinite extends JavaPlugin {
                         engine.computeOffline(players.get(p));
                         hud.create(p);
                         playerListener.giveMenuItem(p);
+                        if (hub.enabled()) { p.teleport(hub.spawn()); hub.addPlayer(p); }
                     }
                 });
             });
@@ -123,6 +129,7 @@ public final class Infinite extends JavaPlugin {
         tasks.forEach(BukkitTask::cancel);
         tasks.clear();
         if (hud != null) hud.clear();
+        if (hub != null) hub.disable();
         for (Player p : getServer().getOnlinePlayers()) {
             if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu) p.closeInventory();
         }
@@ -199,6 +206,7 @@ public final class Infinite extends JavaPlugin {
             engine.refresh(s);
         }
         configureHud();
+        for (Player p : getServer().getOnlinePlayers()) if (players.get(p) != null) hub.addPlayer(p);
         restartTasks();
         return null;
     }
@@ -217,7 +225,11 @@ public final class Infinite extends JavaPlugin {
         lastAutosave = lastTick;
         tasks.add(getServer().getScheduler().runTaskTimer(this, this::gameTick, interval, interval));
         long lbTicks = Math.max(200, getConfig().getInt("leaderboards.refresh-seconds", 60) * 20L);
-        tasks.add(getServer().getScheduler().runTaskTimer(this, () -> leaderboards.refresh(), 100L, lbTicks));
+        tasks.add(getServer().getScheduler().runTaskTimer(this, () -> { leaderboards.refresh(); hub.updateLeaderboard(); }, 100L, lbTicks));
+        // client-side machines can be lost on chunk resend; resend everyone's every 15s
+        tasks.add(getServer().getScheduler().runTaskTimer(this, () -> {
+            for (Player p : getServer().getOnlinePlayers()) hub.update(p, true);
+        }, 300L, 300L));
     }
 
     /** The single game loop: production, automation, achievements, HUD, live menus, autosave. */
@@ -248,6 +260,7 @@ public final class Infinite extends JavaPlugin {
                     actions.send(p, "storage-full");
                 }
                 if (hudDue) hud.update(p, false);
+                if (hudDue) hub.update(p, false);
                 if (hudDue && p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu m && m.live()) m.redraw();
             } catch (Exception e) {
                 getLogger().log(Level.SEVERE, "Error ticking " + p.getName(), e);
@@ -270,5 +283,6 @@ public final class Infinite extends JavaPlugin {
     public AutomationService automation() { return automation; }
     public LeaderboardService leaderboards() { return leaderboards; }
     public HudService hud() { return hud; }
+    public com.infinite.world.HubService hub() { return hub; }
     public Theme theme() { return theme; }
 }
