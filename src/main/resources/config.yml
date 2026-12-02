@@ -1,0 +1,96 @@
+# ============================================================
+#  INFINITE — core configuration
+# ============================================================
+database:
+  # sqlite (local development) or mysql (production)
+  type: sqlite
+  table-prefix: infinite_
+  sqlite-file: infinite.db
+  mysql:
+    host: localhost
+    port: 3306
+    database: infinite
+    username: root
+    password: ''
+    pool-size: 8
+    ssl: false
+  # Dirty profiles are written in one batch every N seconds.
+  autosave-seconds: 180
+
+game:
+  # Production tick period in server ticks (20 = once per second). One global task serves all players.
+  tick-interval-ticks: 20
+  starting-generator: basic
+  starting-generator-amount: 1
+  # Production is stored until collected. Storage holds this many seconds of income (+ upgrades).
+  storage-seconds: 120
+  # Each UNSPENT Energy Core boosts all production by this percent.
+  core-bonus-percent: 2
+  max-owned-per-generator: 1000000
+  # Minimum milliseconds between two purchase actions from one player (anti double-click / macro).
+  action-cooldown-ms: 75
+  overclock:
+    multiplier: 3
+    duration-seconds: 60
+    cooldown-seconds: 900
+  # Requirement to use each buy mode. Empty = always available.
+  bulk-requirements:
+    '1': ''
+    '10': ''
+    '100': 'flag:unlock.bulk_100 >= 1'
+    'max': 'flag:unlock.bulk_max >= 1'
+  # Seconds between achievement checks per player.
+  achievement-check-seconds: 2
+
+offline:
+  enabled: true
+  cap-hours: 8
+  # Fraction of normal income earned while offline (upgrades add to this).
+  efficiency: 0.5
+  # Absences shorter than this give nothing (prevents relog spam).
+  minimum-seconds: 60
+
+format:
+  decimals: 2
+  # Below this value numbers are shown with digit grouping (12,345).
+  suffix-threshold: 1000000
+  # true = always use scientific notation (1.23e45)
+  scientific: false
+  suffixes: ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc', 'OcDc', 'NoDc', 'Vg']
+
+hud:
+  enabled: true
+  update-ticks: 20
+  title: '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient>'
+  # Placeholders: <cash> <income> <stored> <storage> <generators> <cores> <shards> <essence> <rp> <layer> <title> <event>
+  lines:
+    - '<dark_gray>――――――――――――――'
+    - '<gray>Cash <#5CFF9D><cash>'
+    - '<gray>Income <#5CFF9D><income>/s'
+    - '<gray>Stored <white><stored></white><dark_gray>/<storage>'
+    - '<gray>Generators <white><generators>'
+    - ' '
+    - '<gray>Energy Cores <#4FD8FF><cores>'
+    - '<gray>Quantum Shards <#FF6BE6><shards>'
+    - '<gray>Cosmic Essence <#FFD45C><essence>'
+    - ' '
+    - '<gray>Layer <layer>'
+    - '<event>'
+    - '<dark_gray>――――――――――――――'
+
+menu-item:
+  enabled: true
+  slot: 8
+  material: NETHER_STAR
+  name: '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient> <gray>(Right-click)'
+
+leaderboards:
+  refresh-seconds: 60
+  size: 10
+
+gui:
+  # Sound played on successful purchases (Minecraft sound key) — leave empty to disable.
+  purchase-sound: 'minecraft:entity.experience_orb.pickup'
+  error-sound: 'minecraft:block.note_block.bass'
+  filler: BLACK_STAINED_GLASS_PANE
+  accent: CYAN_STAINED_GLASS_PANE

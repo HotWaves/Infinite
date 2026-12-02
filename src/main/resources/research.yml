@@ -1,0 +1,230 @@
+# ============================================================
+#  Research tree. Research Points (RP) are generated once unlocked:
+#     RP/s = (base + per-log-income * log10(1 + income)) * research.speed
+#  Nodes use the same format as upgrades plus 'branch'. 'currency' may be any
+#  currency (default RESEARCH_POINTS). Research survives Prestige and Ascension.
+# ============================================================
+points:
+  unlock: 'prestige_count >= 1'
+  base: 0.1
+  per-log-income: 0.25
+
+branches:
+  industrial:
+    name: 'Industrial'
+    color: '<#FF9D5C>'
+    icon: PISTON
+    description: 'Generator production'
+  economic:
+    name: 'Economic'
+    color: '<#5CFF9D>'
+    icon: EMERALD
+    description: 'Costs and income'
+  automation:
+    name: 'Automation'
+    color: '<#4FD8FF>'
+    icon: OBSERVER
+    description: 'Automatic gameplay systems'
+  quantum:
+    name: 'Quantum'
+    color: '<#FF6BE6>'
+    icon: AMETHYST_SHARD
+    description: 'Prestige rewards and advanced progression'
+
+nodes:
+  # ------------------------------------------------------------ industrial
+  ind_alloys:
+    branch: industrial
+    name: '<#FF9D5C>Advanced Alloys'
+    description: ['All generators <white>+25%</white> per level.']
+    icon: IRON_INGOT
+    cost: 25
+    cost-growth: 1.8
+    max-level: 10
+    effects: ['production.generators ADD 0.25']
+  ind_assembly:
+    branch: industrial
+    name: '<#FF9D5C>Assembly Lines'
+    description: ['Basic and Steam Generators <white>x3</white> per level.']
+    icon: PISTON
+    cost: 100
+    cost-growth: 3
+    max-level: 5
+    effects: ['production.gen.basic MULT 3', 'production.gen.steam MULT 3']
+    requires: ['ind_alloys:3']
+  ind_reactors:
+    branch: industrial
+    name: '<#FF9D5C>Breeder Reactors'
+    description: ['Nuclear and Plasma Generators <white>x3</white> per level.']
+    icon: GLOWSTONE
+    cost: 400
+    cost-growth: 3
+    max-level: 5
+    effects: ['production.gen.nuclear MULT 3', 'production.gen.plasma MULT 3']
+    requires: ['ind_assembly:2']
+  ind_exotics:
+    branch: industrial
+    name: '<#FF9D5C>Exotic Matter'
+    description: ['Antimatter and higher <white>x3</white> per level.']
+    icon: END_CRYSTAL
+    cost: 2000
+    cost-growth: 3.5
+    max-level: 5
+    effects: ['production.gen.antimatter MULT 3', 'production.gen.singularity_core MULT 3', 'production.gen.stellar MULT 3', 'production.gen.void MULT 3']
+    requires: ['ind_reactors:2']
+  ind_megastructures:
+    branch: industrial
+    name: '<#FF9D5C>Megastructures'
+    description: ['All production <white>x2</white> per level.']
+    icon: BEACON
+    cost: 10000
+    cost-growth: 5
+    max-level: 5
+    effects: ['production.global MULT 2']
+    requires: ['ind_exotics:3']
+  # ------------------------------------------------------------ economic
+  eco_markets:
+    branch: economic
+    name: '<#5CFF9D>Market Analysis'
+    description: ['Generators cost <white>3%</white> less per level.']
+    icon: MAP
+    cost: 30
+    cost-growth: 2
+    max-level: 10
+    effects: ['cost.generators MULT 0.97']
+  eco_procurement:
+    branch: economic
+    name: '<#5CFF9D>Bulk Contracts'
+    description: ['Cash upgrades cost <white>10%</white> less per level.']
+    icon: PAPER
+    cost: 80
+    cost-growth: 2.5
+    max-level: 5
+    effects: ['cost.upgrades MULT 0.9']
+    requires: ['eco_markets:2']
+  eco_warehousing:
+    branch: economic
+    name: '<#5CFF9D>Warehousing'
+    description: ['Storage <white>+300s</white> per level.']
+    icon: BARREL
+    cost: 60
+    cost-growth: 2
+    max-level: 5
+    effects: ['storage.seconds ADD 300']
+  eco_dividends:
+    branch: economic
+    name: '<#5CFF9D>Dividends'
+    description: ['Offline efficiency <white>+10%</white> and', 'offline cap <white>+1h</white> per level.']
+    icon: GOLD_NUGGET
+    cost: 250
+    cost-growth: 2.5
+    max-level: 5
+    effects: ['offline.efficiency ADD 0.1', 'offline.hours ADD 1']
+    requires: ['eco_warehousing:2']
+  eco_research_grants:
+    branch: economic
+    name: '<#5CFF9D>Research Grants'
+    description: ['Research Points <white>+50%</white> per level.']
+    icon: WRITABLE_BOOK
+    cost: 150
+    cost-growth: 3
+    max-level: 5
+    effects: ['research.speed ADD 0.5']
+    requires: ['eco_markets:3']
+  # ------------------------------------------------------------ automation
+  auto_collection:
+    branch: automation
+    name: '<#4FD8FF>Collection Network'
+    description: ['Unlocks <white>Auto Collect</white> permanently.']
+    icon: HOPPER
+    cost: 40
+    max-level: 1
+    effects: ['unlock.auto_collect FLAG']
+  auto_buying:
+    branch: automation
+    name: '<#4FD8FF>Procurement AI'
+    description: ['Unlocks <white>Auto Buy</white> permanently.']
+    icon: DISPENSER
+    cost: 150
+    max-level: 1
+    effects: ['unlock.auto_buy FLAG']
+    requires: ['auto_collection']
+  auto_upgrading:
+    branch: automation
+    name: '<#4FD8FF>Upgrade Scheduler'
+    description: ['Unlocks <white>Auto Upgrade</white>:', 'buys the cheapest affordable cash upgrade.']
+    icon: CRAFTER
+    cost: 400
+    max-level: 1
+    effects: ['unlock.auto_upgrade FLAG']
+    requires: ['auto_buying']
+  auto_smart:
+    branch: automation
+    name: '<#4FD8FF>Value Heuristics'
+    description: ['Unlocks <white>Smart Purchasing</white>.']
+    icon: OBSERVER
+    cost: 600
+    max-level: 1
+    effects: ['unlock.smart_buy FLAG']
+    requires: ['auto_buying']
+  auto_prestige:
+    branch: automation
+    name: '<#4FD8FF>Reset Protocol'
+    description: ['Unlocks <white>Auto Prestige</white>.']
+    icon: REPEATER
+    cost: 2500
+    max-level: 1
+    effects: ['unlock.auto_prestige FLAG']
+    requires: ['auto_upgrading', 'auto_smart']
+  auto_speed:
+    branch: automation
+    name: '<#4FD8FF>Faster Clocks'
+    description: ['Automation acts <white>20%</white> faster per level.']
+    icon: CLOCK
+    cost: 200
+    cost-growth: 2
+    max-level: 4
+    effects: ['automation.speed ADD 0.2']
+    requires: ['auto_buying']
+  # ------------------------------------------------------------ quantum
+  qnt_core_theory:
+    branch: quantum
+    name: '<#FF6BE6>Core Theory'
+    description: ['Energy Core gain <white>+20%</white> per level.']
+    icon: HEART_OF_THE_SEA
+    cost: 50
+    cost-growth: 2.2
+    max-level: 10
+    effects: ['gain.prestige ADD 0.2']
+  qnt_core_bonus:
+    branch: quantum
+    name: '<#FF6BE6>Core Amplification'
+    description: ['Each unspent core <white>+0.25%</white> more per level.']
+    icon: CONDUIT
+    cost: 200
+    cost-growth: 2.5
+    max-level: 8
+    effects: ['prestige.core_bonus ADD 0.25']
+    requires: ['qnt_core_theory:3']
+  qnt_entanglement:
+    branch: quantum
+    name: '<#FF6BE6>Entanglement'
+    description: ['Quantum Shard gain <white>+25%</white> per level.']
+    icon: AMETHYST_CLUSTER
+    cost: 3
+    cost-growth: 2
+    currency: ENERGY_CORES
+    max-level: 10
+    effects: ['gain.ascension ADD 0.25']
+    requires: ['qnt_core_bonus:2']
+    unlock: 'ascension_count >= 1'
+  qnt_overclock:
+    branch: quantum
+    name: '<#FF6BE6>Stable Overclock'
+    description: ['Overclock cooldown <white>-60s</white> per level.']
+    icon: FIRE_CHARGE
+    cost: 500
+    cost-growth: 2
+    max-level: 10
+    effects: ['overclock.cooldown_reduction ADD 60']
+    requires: ['qnt_core_theory:5']

@@ -1,0 +1,20 @@
+name: INFINITE
+version: '${version}'
+main: com.infinite.Infinite
+api-version: '26.2'
+description: An incremental generator game with prestige, research, ascension and singularity layers.
+authors: [INFINITE Team]
+website: https://example.invalid/infinite
+libraries:
+  - com.zaxxer:HikariCP:6.3.0
+  - org.xerial:sqlite-jdbc:3.50.3.0
+  - com.mysql:mysql-connector-j:9.4.0
+permissions:
+  infinite.play:
+    description: Use the INFINITE player commands and menus.
+    default: true
+  infinite.admin:
+    description: Use /infinite admin commands.
+    default: op
+    children:
+      infinite.play: true

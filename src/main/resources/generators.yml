@@ -1,0 +1,151 @@
+# ============================================================
+#  Generators — bought with Cash, produce Cash per second.
+#  cost(n)   = base-cost * growth^n
+#  output    = production * owned * milestone-multiplier ^ floor(owned / milestone-every)
+#  unlock    = requirement (see README for keys), empty = always unlocked
+# ============================================================
+generators:
+  basic:
+    name: '<#9FE7FF>Basic Generator'
+    description: ['A humble dynamo. Every empire starts somewhere.']
+    icon: LEVER
+    base-cost: 10
+    growth: 1.12
+    production: 1
+    milestone-every: 25
+    milestone-multiplier: 2
+  steam:
+    name: '<#C7C7C7>Steam Generator'
+    description: ['Pressurized turbines spin out', 'steady, reliable cash.']
+    icon: CAMPFIRE
+    base-cost: 250
+    growth: 1.13
+    production: 15
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'lifetime >= 100'
+  nuclear:
+    name: '<#7CFF6B>Nuclear Generator'
+    description: ['Splits atoms. Splits profit margins', 'even further.']
+    icon: GLOWSTONE
+    base-cost: 10000
+    growth: 1.14
+    production: 500
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'lifetime >= 5000'
+  plasma:
+    name: '<#FF7AE0>Plasma Generator'
+    description: ['Contained star-stuff, humming', 'at millions of degrees.']
+    icon: MAGMA_BLOCK
+    base-cost: 2500000
+    growth: 1.15
+    production: 100000
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'lifetime >= 1000000'
+  antimatter:
+    name: '<#B98CFF>Antimatter Generator'
+    description: ['Matter meets its mirror.', 'Annihilation has never paid so well.']
+    icon: END_CRYSTAL
+    base-cost: 1000000000
+    growth: 1.16
+    production: 50000000
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'lifetime >= 500000000'
+  singularity_core:
+    name: '<#4FD8FF>Gravity Well'
+    description: ['Bends space to compress', 'money into a single point.']
+    icon: ENDER_EYE
+    base-cost: 5e12
+    growth: 1.17
+    production: 2e10
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'prestige_count >= 1 & lifetime >= 1e12'
+  stellar:
+    name: '<#FFD45C>Stellar Forge'
+    description: ['Harvests the output of', 'an entire captured star.']
+    icon: BEACON
+    base-cost: 1e16
+    growth: 1.18
+    production: 1e13
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'prestige_count >= 3 & lifetime >= 1e16'
+  void:
+    name: '<#8A7BFF>Void Engine'
+    description: ['Draws power from the empty', 'space between universes.']
+    icon: CRYING_OBSIDIAN
+    base-cost: 1e21
+    growth: 1.19
+    production: 1e17
+    milestone-every: 25
+    milestone-multiplier: 2
+    unlock: 'ascension_count >= 1'
+  chrono:
+    name: '<#5CFFEA>Chrono Dynamo'
+    description: ['Borrows income from', 'tomorrow. Never pays it back.']
+    icon: CLOCK
+    base-cost: 1e28
+    growth: 1.20
+    production: 1e23
+    milestone-every: 25
+    milestone-multiplier: 3
+    unlock: 'ascension_count >= 3'
+  infinity:
+    name: '<gradient:#4FD8FF:#FF6BE6>Infinity Engine</gradient>'
+    description: ['The final machine.', 'Or is it?']
+    icon: NETHER_STAR
+    base-cost: 1e40
+    growth: 1.22
+    production: 1e33
+    milestone-every: 25
+    milestone-multiplier: 3
+    unlock: 'singularity_count >= 1'
+
+# ============================================================
+#  Cosmic Generators — Singularity layer. Bought with Cosmic Essence.
+#  Tier 1 produces Dark Matter. Tier N produces Tier N-1 units (a cascade).
+#  Dark Matter powers the Dimensional Multiplier:
+#      (1 + log10(1 + darkMatter)) ^ (base-exponent + upgrades)
+# ============================================================
+cosmic-generators:
+  nebula:
+    name: '<#8A7BFF>Nebula Condenser'
+    description: ['Condenses Dark Matter from', 'interstellar dust.']
+    icon: AMETHYST_CLUSTER
+    tier: 1
+    base-cost: 1
+    growth: 1.5
+    production: 1
+  pulsar:
+    name: '<#4FD8FF>Pulsar Array'
+    description: ['Spins up new Nebula Condensers.']
+    icon: LIGHTNING_ROD
+    tier: 2
+    base-cost: 10
+    growth: 1.8
+    production: 0.2
+  quasar:
+    name: '<#FF6BE6>Quasar Lattice'
+    description: ['Spins up new Pulsar Arrays.']
+    icon: RESPAWN_ANCHOR
+    tier: 3
+    base-cost: 250
+    growth: 2.2
+    production: 0.05
+    unlock: 'singularity_count >= 2'
+  multiverse:
+    name: '<gradient:#FFD45C:#FF6BE6>Multiverse Loom</gradient>'
+    description: ['Weaves Quasar Lattices', 'out of alternate realities.']
+    icon: DRAGON_EGG
+    tier: 4
+    base-cost: 10000
+    growth: 3
+    production: 0.01
+    unlock: 'singularity_count >= 5'
+
+dimension:
+  base-exponent: 2.0

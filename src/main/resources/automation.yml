@@ -1,0 +1,44 @@
+# ============================================================
+#  Automation features. A feature is unlocked when ANY 'unlock-any' requirement
+#  holds (flags come from upgrades/research). Players toggle each one in the
+#  Automation menu; settings persist. One global task drives all automation.
+# ============================================================
+automation:
+  auto-collect:
+    name: '<#4FD8FF>Auto Collect'
+    description: ['Production goes straight into your balance', 'instead of filling storage.']
+    icon: HOPPER
+    interval-ticks: 20
+    unlock-any: ['flag:unlock.auto_collect >= 1', 'ascension_count >= 1']
+  auto-buy:
+    name: '<#4FD8FF>Auto Buy'
+    description: ['Periodically buys generators', 'with a share of your cash.']
+    icon: DISPENSER
+    interval-ticks: 40
+    unlock-any: ['flag:unlock.auto_buy >= 1']
+    options:
+      # Fraction of cash auto-buy is allowed to spend each cycle (players can cycle these).
+      budget-choices: [0.25, 0.5, 0.9, 1.0]
+      max-purchases-per-cycle: 3
+  smart-purchasing:
+    name: '<#4FD8FF>Smart Purchasing'
+    description: ['Auto Buy prefers the generator with the best', 'production per cash, and respects milestones.']
+    icon: OBSERVER
+    interval-ticks: 40
+    unlock-any: ['flag:unlock.smart_buy >= 1']
+  auto-upgrade:
+    name: '<#4FD8FF>Auto Upgrade'
+    description: ['Buys the cheapest affordable cash upgrade.']
+    icon: CRAFTER
+    interval-ticks: 60
+    unlock-any: ['flag:unlock.auto_upgrade >= 1']
+  auto-prestige:
+    name: '<#4FD8FF>Auto Prestige'
+    description: ['Prestiges automatically when the pending', 'Energy Core reward reaches your threshold.']
+    icon: REPEATER
+    interval-ticks: 100
+    unlock-any: ['flag:unlock.auto_prestige >= 1']
+    options:
+      # Threshold = pending cores as a multiple of current cores (or the minimum below).
+      threshold-choices: [0.5, 1.0, 2.0, 5.0, 10.0]
+      minimum-reward: 1

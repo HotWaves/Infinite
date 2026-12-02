@@ -1,0 +1,56 @@
+# MiniMessage format: https://docs.advntr.dev/minimessage/format.html
+prefix: '<dark_gray>[<gradient:#4FD8FF:#B98CFF>∞</gradient><dark_gray>] <gray>'
+
+no-permission: '<red>You do not have permission to do that.'
+player-only: '<red>Only players can use this.'
+not-loaded: '<red>Your profile is still loading. Try again in a moment.'
+unknown-player: '<red>Unknown player: <white><player>'
+invalid-number: '<red>Invalid number: <white><value>'
+invalid-currency: '<red>Unknown currency <white><value></white>. Use one of: <white><list>'
+reloaded: '<#5CFF9D>Configuration reloaded in <white><ms>ms</white>.'
+reload-failed: '<red>Reload failed — previous configuration kept. See console:<newline><white><error>'
+admin-given: '<#5CFF9D>Gave <white><amount> <currency></white> to <white><player></white>.'
+admin-set: '<#5CFF9D>Set <white><player></white>''s <white><currency></white> to <white><amount></white>.'
+admin-reset: '<#FF5C5C>Reset all progress of <white><player></white>.'
+admin-reset-confirm: '<yellow>This permanently wipes <white><player></white>''s data. Run the command again within 10s to confirm.'
+event-started: '<gradient:#FFD45C:#FF6BE6><bold>EVENT!</bold></gradient> <white>x<multiplier></white> production for <white><duration></white>!'
+event-stopped: '<gray>The production event has ended.'
+
+purchase-generator: '<#5CFF9D>+<amount> <name> <dark_gray>(<gray>-<cost></gray>)'
+purchase-upgrade: '<#5CFF9D>Purchased <name> <white>Lv <level></white> <dark_gray>(<gray>-<cost></gray>)'
+not-enough: '<red>Not enough <currency>! <gray>Need <white><cost></white>.'
+locked: '<red>That is still locked.'
+maxed: '<yellow>Already at the maximum.'
+prerequisite: '<red>Requires other upgrades first.'
+slow-down: '<red>Slow down!'
+collected: '<#5CFF9D>Collected <white>$<amount></white>.'
+nothing-to-collect: '<gray>Nothing to collect yet.'
+storage-full: '<yellow>Your storage is full! Collect your earnings or unlock Auto Collect.'
+
+offline-summary: '<gradient:#4FD8FF:#B98CFF><bold>WELCOME BACK</bold></gradient><newline><gray>While you were away for <white><time></white><gray> (<white><counted></white> counted) your generators earned <#5CFF9D>$<amount></#5CFF9D>. <click:run_command:/infinite collect><hover:show_text:"Click to collect"><#5CFF9D><bold>[CLICK TO COLLECT]</bold></hover></click>'
+offline-collected: '<#5CFF9D>Collected <white>$<amount></white> of offline earnings.'
+
+reset-done: '<color><bold><layer>!</bold></color> <gray>You gained <white><reward> <currency></white>.'
+reset-broadcast: '<white><player></white> <gray>performed a <color><layer></color> <gray>and gained <white><reward> <currency></white>!'
+reset-not-ready: '<red>You cannot <layer> yet.'
+auto-reset: '<gray>[Auto] <color><layer></color> <gray>for <white><reward> <currency></white>.'
+
+achievement: '<gradient:#FFD45C:#FF9D5C><bold>ACHIEVEMENT</bold></gradient> <white><name></white> <dark_gray>— <gray><description>'
+milestone: '<gradient:#5CFF9D:#4FD8FF><bold>MILESTONE</bold></gradient> <white><name></white> <dark_gray>— <gray><description>'
+title-set: '<gray>Title set to <white><title></white>.'
+title-cleared: '<gray>Title cleared.'
+
+overclock-on: '<#FF5C5C><bold>OVERCLOCK!</bold> <gray>x<multiplier> production for <white><duration></white>.'
+overclock-cooldown: '<red>Overclock recharging: <white><time></white>.'
+automation-toggled: '<gray><name> <dark_gray>» <status>'
+automation-locked: '<red>This automation is not unlocked yet.'
+
+help:
+  - '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient> <dark_gray>— <gray>commands'
+  - '<white>/infinite <dark_gray>» <gray>open the main menu'
+  - '<white>/infinite generators|upgrades|prestige|stats|leaderboard'
+  - '<white>/infinite collect <dark_gray>» <gray>collect stored earnings'
+admin-help:
+  - '<white>/infinite admin give|set <player> <currency> <amount>'
+  - '<white>/infinite admin reset <player> <dark_gray>| <white>debug <player> <dark_gray>| <white>reload'
+  - '<white>/infinite admin event <multiplier> <minutes> <dark_gray>| <white>event stop <dark_gray>| <white>selftest'

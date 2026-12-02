@@ -1,0 +1,274 @@
+package com.infinite;
+
+import com.infinite.command.InfiniteCommand;
+import com.infinite.config.GameContent;
+import com.infinite.data.DataExecutor;
+import com.infinite.data.Database;
+import com.infinite.engine.GameEngine;
+import com.infinite.engine.PlayerSession;
+import com.infinite.gui.Menu;
+import com.infinite.hud.HudService;
+import com.infinite.listener.MenuListener;
+import com.infinite.listener.PlayerListener;
+import com.infinite.model.AchievementDef;
+import com.infinite.service.ActionService;
+import com.infinite.service.AutomationService;
+import com.infinite.service.LeaderboardService;
+import com.infinite.service.PlayerManager;
+import com.infinite.util.NumberFormatter;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.bukkit.Material;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Level;
+
+/**
+ * INFINITE — incremental generator game for Paper.
+ * <p>
+ * Architecture: {@link GameEngine} holds all rules (pure Java, unit-tested); services adapt it to Bukkit.
+ * One repeating task drives production, automation, achievements, HUD and live menus for every player.
+ */
+public final class Infinite extends JavaPlugin {
+    public record Theme(Material filler, Material accent, String purchaseSound, String errorSound) {}
+
+    private GameEngine engine;
+    private Database database;
+    private DataExecutor executor;
+    private PlayerManager players;
+    private ActionService actions;
+    private AutomationService automation;
+    private LeaderboardService leaderboards;
+    private HudService hud;
+    private PlayerListener playerListener;
+    private Theme theme;
+    private final List<BukkitTask> tasks = new ArrayList<>();
+    private long lastTick;
+    private long lastAutosave;
+    private int hudCounter;
+
+    @Override
+    public void onEnable() {
+        long start = System.currentTimeMillis();
+        for (String f : GameContent.FILES) if (!new File(getDataFolder(), f).exists()) saveResource(f, false);
+        reloadConfig();
+        GameContent content;
+        try {
+            content = loadContent();
+        } catch (GameContent.ContentException e) {
+            getLogger().severe(e.getMessage());
+            getLogger().severe("INFINITE disabled: fix the configuration errors above.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        applyConfig(getConfig());
+        engine = new GameEngine(content, System::currentTimeMillis);
+
+        executor = new DataExecutor();
+        try {
+            database = openDatabase(getConfig());
+            database.migrate();
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE, "INFINITE disabled: could not open the database", e);
+            executor.close();
+            executor = null;
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        players = new PlayerManager(this);
+        actions = new ActionService(this);
+        automation = new AutomationService(this);
+        leaderboards = new LeaderboardService(this, getConfig().getInt("leaderboards.refresh-seconds", 60), getConfig().getInt("leaderboards.size", 10));
+        hud = new HudService(this);
+        configureHud();
+
+        playerListener = new PlayerListener(this);
+        getServer().getPluginManager().registerEvents(playerListener, this);
+        getServer().getPluginManager().registerEvents(new MenuListener(), this);
+
+        InfiniteCommand cmd = new InfiniteCommand(this);
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register("infinite", "Open the INFINITE menu", List.of("inf"), cmd));
+
+        startTasks();
+        // players already online (e.g. /reload): load synchronously-safe via async then attach
+        for (Player p : getServer().getOnlinePlayers()) {
+            // preload blocks on the IO executor, so it must run on a separate async thread
+            getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                boolean ok = players.preload(p.getUniqueId(), p.getName());
+                getServer().getScheduler().runTask(this, () -> {
+                    if (ok && p.isOnline() && players.get(p) == null) {
+                        players.attach(p);
+                        engine.computeOffline(players.get(p));
+                        hud.create(p);
+                        playerListener.giveMenuItem(p);
+                    }
+                });
+            });
+        }
+        getLogger().info("INFINITE enabled in " + (System.currentTimeMillis() - start) + "ms using " + database.dialect() + ".");
+    }
+
+    @Override
+    public void onDisable() {
+        tasks.forEach(BukkitTask::cancel);
+        tasks.clear();
+        if (hud != null) hud.clear();
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu) p.closeInventory();
+        }
+        if (players != null) players.shutdown();
+        if (executor != null) executor.close();
+        if (database != null) database.close();
+    }
+
+    private Database openDatabase(FileConfiguration c) {
+        String type = c.getString("database.type", "sqlite");
+        String prefix = c.getString("database.table-prefix", "infinite_").replaceAll("[^A-Za-z0-9_]", "");
+        if (type.equalsIgnoreCase("mysql")) {
+            return new Database(Database.Dialect.MYSQL, Database.mysqlConfig(
+                    c.getString("database.mysql.host", "localhost"), c.getInt("database.mysql.port", 3306),
+                    c.getString("database.mysql.database", "infinite"), c.getString("database.mysql.username", "root"),
+                    c.getString("database.mysql.password", ""), c.getInt("database.mysql.pool-size", 8),
+                    c.getBoolean("database.mysql.ssl", false)), prefix, getLogger());
+        }
+        File file = new File(getDataFolder(), c.getString("database.sqlite-file", "infinite.db"));
+        return new Database(Database.Dialect.SQLITE, Database.sqliteConfig(file), prefix, getLogger());
+    }
+
+    private GameContent loadContent() {
+        return GameContent.load(name -> {
+            File f = new File(getDataFolder(), name);
+            YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+            // fill in keys missing from older user files with bundled defaults
+            var in = getResource(name);
+            if (in != null) {
+                YamlConfiguration def = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+                if (name.equals("config.yml") || name.equals("messages.yml")) y.setDefaults(def);
+            }
+            return y;
+        }, getLogger());
+    }
+
+    private void applyConfig(FileConfiguration c) {
+        NumberFormatter.configure(c.getStringList("format.suffixes"), c.getInt("format.decimals", 2),
+                c.getDouble("format.suffix-threshold", 1e6), c.getBoolean("format.scientific", false));
+        theme = new Theme(material(c.getString("gui.filler"), Material.BLACK_STAINED_GLASS_PANE),
+                material(c.getString("gui.accent"), Material.CYAN_STAINED_GLASS_PANE),
+                c.getString("gui.purchase-sound", ""), c.getString("gui.error-sound", ""));
+    }
+
+    private static Material material(String s, Material def) {
+        Material m = s == null ? null : Material.matchMaterial(s);
+        return m == null || !m.isItem() ? def : m;
+    }
+
+    private void configureHud() {
+        hud.configure(getConfig().getBoolean("hud.enabled", true), getConfig().getString("hud.title", "INFINITE"),
+                getConfig().getStringList("hud.lines"));
+    }
+
+    /** Reloads every YAML file. Returns null on success or the error text (old content stays active). */
+    public String reloadContent() {
+        reloadConfig();
+        GameContent next;
+        try {
+            next = loadContent();
+        } catch (GameContent.ContentException e) {
+            getLogger().severe(e.getMessage());
+            return String.join("\n", e.errors);
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE, "Reload failed", e);
+            return e.toString();
+        }
+        applyConfig(getConfig());
+        engine.content(next);
+        automation.reload();
+        for (PlayerSession s : players.all()) {
+            engine.sanitize(s.data);
+            s.invalidate();
+            engine.refresh(s);
+        }
+        configureHud();
+        restartTasks();
+        return null;
+    }
+
+    // ================================================================== scheduled work
+
+    private void restartTasks() {
+        tasks.forEach(BukkitTask::cancel);
+        tasks.clear();
+        startTasks();
+    }
+
+    private void startTasks() {
+        int interval = engine.content().settings.tickInterval();
+        lastTick = System.currentTimeMillis();
+        lastAutosave = lastTick;
+        tasks.add(getServer().getScheduler().runTaskTimer(this, this::gameTick, interval, interval));
+        long lbTicks = Math.max(200, getConfig().getInt("leaderboards.refresh-seconds", 60) * 20L);
+        tasks.add(getServer().getScheduler().runTaskTimer(this, () -> leaderboards.refresh(), 100L, lbTicks));
+    }
+
+    /** The single game loop: production, automation, achievements, HUD, live menus, autosave. */
+    private void gameTick() {
+        long now = System.currentTimeMillis();
+        double dt = Math.min(5.0, Math.max(0, (now - lastTick) / 1000.0)); // clamp lag spikes
+        lastTick = now;
+        double achInterval = getConfig().getDouble("game.achievement-check-seconds", 2);
+        int hudEvery = Math.max(1, getConfig().getInt("hud.update-ticks", 20) / engine.content().settings.tickInterval());
+        boolean hudDue = ++hudCounter >= hudEvery;
+        if (hudDue) hudCounter = 0;
+        for (Player p : getServer().getOnlinePlayers()) {
+            PlayerSession s = players.get(p);
+            if (s == null) continue;
+            try {
+                engine.tick(s, dt);
+                automation.run(p, s);
+                if (engine.achievementCheckDue(s, dt, achInterval)) {
+                    for (AchievementDef a : engine.checkAchievements(s)) {
+                        p.sendMessage(engine.content().messages.get(a.milestone() ? "milestone" : "achievement",
+                                "name", a.name(), "description", com.infinite.util.Text.escape(a.description())));
+                        actions.sound(p, "minecraft:ui.toast.challenge_complete");
+                    }
+                }
+                if (!s.storageWarned && !engine.autoCollectActive(s) && s.storageCap().signum() > 0
+                        && s.data.uncollected().compareTo(s.storageCap()) >= 0) {
+                    s.storageWarned = true;
+                    actions.send(p, "storage-full");
+                }
+                if (hudDue) hud.update(p, false);
+                if (hudDue && p.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu m && m.live()) m.redraw();
+            } catch (Exception e) {
+                getLogger().log(Level.SEVERE, "Error ticking " + p.getName(), e);
+            }
+        }
+        long autosaveMs = Math.max(30, getConfig().getLong("database.autosave-seconds", 180)) * 1000;
+        if (now - lastAutosave >= autosaveMs) {
+            lastAutosave = now;
+            players.saveDirty(false);
+        }
+    }
+
+    // ================================================================== accessors
+
+    public GameEngine engine() { return engine; }
+    public Database database() { return database; }
+    public DataExecutor executor() { return executor; }
+    public PlayerManager players() { return players; }
+    public ActionService actions() { return actions; }
+    public AutomationService automation() { return automation; }
+    public LeaderboardService leaderboards() { return leaderboards; }
+    public HudService hud() { return hud; }
+    public Theme theme() { return theme; }
+}

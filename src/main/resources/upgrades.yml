@@ -1,0 +1,202 @@
+# ============================================================
+#  Cash upgrades (tree "upgrades"). Reset on Prestige unless kept.
+#  cost       : base cost          cost-growth : growth factor
+#  cost-mode  : EXPONENTIAL (base*g^lvl) | POLYNOMIAL (base*(lvl+1)^g) | SUPEREXPONENTIAL (base*g^(lvl^2))
+#  max-level  : 0 = unlimited
+#  effects    : "<stat> <ADD|MULT|FLAG> <value>" applied per level
+#  requires   : ["other_upgrade:level"]   unlock : requirement expression
+#  category   : production | economy | automation (menu grouping)
+# ============================================================
+upgrades:
+  # ---------------------------------------------------------------- production
+  basic_coils:
+    name: '<#9FE7FF>Copper Coils'
+    category: production
+    description: ['Basic Generators produce <white>x2</white> per level.']
+    icon: COPPER_INGOT
+    cost: 100
+    cost-growth: 12
+    max-level: 5
+    effects: ['production.gen.basic MULT 2']
+  steam_valves:
+    name: '<#C7C7C7>Pressure Valves'
+    category: production
+    description: ['Steam Generators produce <white>x2</white> per level.']
+    icon: IRON_BARS
+    cost: 5000
+    cost-growth: 12
+    max-level: 5
+    effects: ['production.gen.steam MULT 2']
+    unlock: 'gen:steam >= 1'
+  nuclear_rods:
+    name: '<#7CFF6B>Enriched Rods'
+    category: production
+    description: ['Nuclear Generators produce <white>x2</white> per level.']
+    icon: END_ROD
+    cost: 250000
+    cost-growth: 14
+    max-level: 5
+    effects: ['production.gen.nuclear MULT 2']
+    unlock: 'gen:nuclear >= 1'
+  plasma_containment:
+    name: '<#FF7AE0>Magnetic Containment'
+    category: production
+    description: ['Plasma Generators produce <white>x2</white> per level.']
+    icon: HEART_OF_THE_SEA
+    cost: 5e7
+    cost-growth: 16
+    max-level: 5
+    effects: ['production.gen.plasma MULT 2']
+    unlock: 'gen:plasma >= 1'
+  antimatter_traps:
+    name: '<#B98CFF>Penning Traps'
+    category: production
+    description: ['Antimatter Generators produce <white>x2</white> per level.']
+    icon: ECHO_SHARD
+    cost: 2.5e10
+    cost-growth: 18
+    max-level: 5
+    effects: ['production.gen.antimatter MULT 2']
+    unlock: 'gen:antimatter >= 1'
+  gravity_lensing:
+    name: '<#4FD8FF>Gravity Lensing'
+    category: production
+    description: ['Gravity Wells produce <white>x2</white> per level.']
+    icon: SPYGLASS
+    cost: 1e14
+    cost-growth: 20
+    max-level: 5
+    effects: ['production.gen.singularity_core MULT 2']
+    unlock: 'gen:singularity_core >= 1'
+  stellar_mirrors:
+    name: '<#FFD45C>Dyson Mirrors'
+    category: production
+    description: ['Stellar Forges produce <white>x2</white> per level.']
+    icon: GLASS
+    cost: 1e18
+    cost-growth: 22
+    max-level: 5
+    effects: ['production.gen.stellar MULT 2']
+    unlock: 'gen:stellar >= 1'
+  void_anchors:
+    name: '<#8A7BFF>Void Anchors'
+    category: production
+    description: ['Void Engines produce <white>x2</white> per level.']
+    icon: LODESTONE
+    cost: 1e23
+    cost-growth: 25
+    max-level: 5
+    effects: ['production.gen.void MULT 2']
+    unlock: 'gen:void >= 1'
+  power_grid:
+    name: '<#5CFF9D>Power Grid'
+    category: production
+    description: ['All production <white>+25%</white> per level.']
+    icon: REDSTONE_BLOCK
+    cost: 1000
+    cost-growth: 4
+    max-level: 20
+    effects: ['production.global ADD 0.25']
+  overdrive:
+    name: '<#FF5C5C>Overdrive Circuits'
+    category: production
+    description: ['All production <white>x1.5</white> per level.']
+    icon: BLAZE_POWDER
+    cost: 1e6
+    cost-growth: 250
+    max-level: 5
+    effects: ['production.global MULT 1.5']
+    unlock: 'lifetime >= 250000'
+  efficiency_protocol:
+    name: '<#5CFFEA>Efficiency Protocol'
+    category: production
+    description: ['All generators <white>+10%</white> output per level.', '<dark_gray>Nonlinear cost.']
+    icon: COMPARATOR
+    cost: 50000
+    cost-growth: 3
+    cost-mode: POLYNOMIAL
+    max-level: 50
+    effects: ['production.generators ADD 0.10']
+    unlock: 'lifetime >= 10000'
+  # ---------------------------------------------------------------- economy
+  bulk_logistics:
+    name: '<#FFD45C>Bulk Logistics'
+    category: economy
+    description: ['Unlocks <white>Buy 100</white> for generators.']
+    icon: CHEST
+    cost: 2500
+    max-level: 1
+    effects: ['unlock.bulk_100 FLAG']
+  supply_chain:
+    name: '<#FFD45C>Supply Chain AI'
+    category: economy
+    description: ['Unlocks <white>Buy MAX</white> for generators.']
+    icon: ENDER_CHEST
+    cost: 50000
+    max-level: 1
+    effects: ['unlock.bulk_max FLAG']
+    requires: ['bulk_logistics']
+  bargaining:
+    name: '<#5CFF9D>Hard Bargaining'
+    category: economy
+    description: ['Generators cost <white>5%</white> less per level.']
+    icon: EMERALD
+    cost: 5000
+    cost-growth: 8
+    max-level: 10
+    effects: ['cost.generators MULT 0.95']
+  storage_silos:
+    name: '<#9FE7FF>Storage Silos'
+    category: economy
+    description: ['Storage holds <white>+60s</white> of income per level.']
+    icon: BARREL
+    cost: 750
+    cost-growth: 5
+    max-level: 10
+    effects: ['storage.seconds ADD 60']
+  hand_collection:
+    name: '<#5CFF9D>Hands-On Management'
+    category: economy
+    description: ['Manual collection gives <white>+20%</white> per level.']
+    icon: GOLDEN_HOE
+    cost: 1500
+    cost-growth: 6
+    max-level: 10
+    effects: ['collect.bonus ADD 0.2']
+  bounty_office:
+    name: '<#FFD45C>Bounty Office'
+    category: economy
+    description: ['Achievement cash rewards <white>+50%</white> per level.']
+    icon: GOLD_BLOCK
+    cost: 20000
+    cost-growth: 10
+    max-level: 5
+    effects: ['cash.rewards ADD 0.5']
+  night_shift:
+    name: '<#B98CFF>Night Shift'
+    category: economy
+    description: ['Offline efficiency <white>+5%</white> per level.']
+    icon: CLOCK
+    cost: 1e5
+    cost-growth: 15
+    max-level: 5
+    effects: ['offline.efficiency ADD 0.05']
+  # ---------------------------------------------------------------- automation
+  collector_drone:
+    name: '<#4FD8FF>Collector Drone'
+    category: automation
+    description: ['Unlocks <white>Auto Collect</white>.', 'Production goes straight to your balance.']
+    icon: HOPPER
+    cost: 1e5
+    max-level: 1
+    effects: ['unlock.auto_collect FLAG']
+    requires: ['storage_silos:3']
+  procurement_bot:
+    name: '<#4FD8FF>Procurement Bot'
+    category: automation
+    description: ['Unlocks <white>Auto Buy</white> for generators.']
+    icon: DISPENSER
+    cost: 1e7
+    max-level: 1
+    effects: ['unlock.auto_buy FLAG']
+    requires: ['collector_drone', 'supply_chain']
