@@ -488,7 +488,23 @@ public final class HubService {
                 }
                 p.sendActionBar(Text.mm("<#8C93A8>Buy amount: <white><bold>" + (s.buyMode.equals("max") ? "MAX" : "x" + s.buyMode)));
                 plugin.actions().sound(p, "minecraft:ui.button.click");
-            } else plugin.actions().buyGenerator(p, genId, left ? "1" : s.buyMode);
+            } else {
+                GeneratorDef g = plugin.engine().content().generatorById.get(genId);
+                int i = plugin.engine().content().generators.indexOf(g);
+                long before = s.data.owned(genId);
+                long lvlBefore = g == null ? 0 : g.level(before);
+                GameEngine.Purchase r = plugin.actions().buyGenerator(p, genId, left ? "1" : s.buyMode);
+                if (r != null && g != null && i >= 0) {
+                    Location pad = pad(i);
+                    Material accent = ACCENTS[i % ACCENTS.length];
+                    long after = s.data.owned(genId);
+                    if (after > before) {
+                        if (before == 0 || g.level(after) > lvlBefore)
+                            MachineFx.tierUp(plugin, p, pad, accent, before == 0 ? "<#5CFF9D><bold>ONLINE!" : "<#FFD45C><bold>LEVEL " + g.level(after) + "!");
+                        else MachineFx.purchase(plugin, p, pad, accent, "<#5CFF9D>+" + (after - before));
+                    } else MachineFx.denied(plugin, p, pad);
+                }
+            }
         } else {
             switch (st) {
                 case COLLECTOR -> {

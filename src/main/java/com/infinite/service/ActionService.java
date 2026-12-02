@@ -55,13 +55,15 @@ public final class ActionService {
         return false;
     }
 
-    public void buyGenerator(Player p, String id, String mode) {
+    /** Returns the purchase result, or null if the action was refused (not loaded / rate-limited). */
+    public Purchase buyGenerator(Player p, String id, String mode) {
         PlayerSession s = session(p);
-        if (s == null || !gate(p, s)) return;
+        if (s == null || !gate(p, s)) return null;
         Purchase r = engine().buyGenerator(s, id, mode);
         GeneratorDef g = engine().content().generatorById.get(id);
         report(p, r, g == null ? id : g.name(), Currency.CASH, () -> send(p, "purchase-generator", "amount", NumberFormatter.format(r.quantity()),
                 "name", g.name(), "cost", "$" + NumberFormatter.format(r.cost())));
+        return r;
     }
 
     public void buyUpgrade(Player p, String id) {

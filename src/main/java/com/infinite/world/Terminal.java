@@ -101,19 +101,22 @@ public final class Terminal {
         shared.add(Holo.block(world, ins, Material.PURPLE_STAINED_GLASS, 2.8f, 0.05f, 0.08f, 0.85f, true, true));
         shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.POLISHED_BLACKSTONE_BRICKS, 0.2f, 4.9f, 0.2f, 0f, true, false));
         shared.add(Holo.block(world, at(5.2, 0, 0.05), Material.AMETHYST_BLOCK, 0.26f, 0.26f, 0.26f, 4.9f, true, true));
-        // shared hitboxes: 3 cells per row, 3 footer buttons
+        // shared hitboxes. An Interaction box is as deep as it is wide, so use small 0.4 cells whose
+        // front face sits just in front of the text plane: a wide/deep box causes parallax and the
+        // ray lands on the row above or below depending on viewing angle.
+        final float cell = 0.4f;
         for (int r = 0; r < ROWS; r++) {
-            for (int c = -1; c <= 1; c++) {
-                Interaction in = Holo.hitbox(world, at(c * 1.15, rowY(r) - 0.2, 0.55), 1.1f, 0.4f);
+            for (int c = 0; c < 10; c++) {
+                Interaction in = Holo.hitbox(world, at(-1.8 + cell / 2 + c * cell, rowY(r) - ROW_GAP / 2, cell / 2), cell, (float) ROW_GAP);
                 shared.add(in);
                 rowHit.put(in.getUniqueId(), r);
             }
         }
         int[] codes = {-1, -2, -3};
-        for (int c = -1; c <= 1; c++) {
-            Interaction in = Holo.hitbox(world, at(c * 1.15, 0.6, 0.55), 1.1f, 0.4f);
+        for (int c = 0; c < 9; c++) {
+            Interaction in = Holo.hitbox(world, at(-1.8 + cell / 2 + c * cell, 0.55, cell / 2), cell, 0.4f);
             shared.add(in);
-            rowHit.put(in.getUniqueId(), codes[c + 1]);
+            rowHit.put(in.getUniqueId(), codes[c / 3]);
         }
     }
 
@@ -123,7 +126,7 @@ public final class Terminal {
         removePlayer(p);
         TextDisplay[] t = new TextDisplay[ROWS + 3];
         t[0] = Holo.text(world, at(0, 4.35, 0.08), true, false, 0.9f);
-        for (int r = 0; r < ROWS; r++) t[r + 1] = Holo.text(world, at(0, rowY(r) - 0.1, 0.08), true, false, 0.6f);
+        for (int r = 0; r < ROWS; r++) t[r + 1] = Holo.text(world, at(0, rowY(r) - 0.09, 0.08), true, false, 0.6f);
         t[ROWS + 1] = Holo.text(world, at(0, 0.6, 0.08), true, false, 0.55f);
         t[ROWS + 2] = Holo.text(world, at(3.75, 1.0, 0.08), true, false, 0.5f);
         t[ROWS + 2].setLineWidth(230);
