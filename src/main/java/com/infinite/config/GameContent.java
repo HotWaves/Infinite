@@ -29,7 +29,7 @@ import java.util.logging.Logger;
 public final class GameContent {
     public static final List<String> FILES = List.of(
             "config.yml", "generators.yml", "upgrades.yml", "prestige.yml", "research.yml",
-            "automation.yml", "achievements.yml", "messages.yml");
+            "automation.yml", "achievements.yml", "messages.yml", "specializations.yml", "network.yml", "laboratory.yml", "dimensions.yml");
 
     public final Settings settings;
     public final List<GeneratorDef> generators;
@@ -46,6 +46,58 @@ public final class GameContent {
     public final Messages messages;
     public final ResearchPoints researchPoints;
     public final double dimensionBaseExponent;
+    public final Map<String, SpecPath> specPaths;
+    public final SpecSettings specSettings;
+    public final NetworkSettings network;
+    public final List<Extractor> extractors;
+    public final List<NetworkSystem> systems;
+    public final LabSettings lab;
+    public final DimensionSettings dimensions;
+    public final List<HoldingBonus> holdingBonuses;
+    public final List<ExperimentDef> experiments;
+    public final Map<String, ExperimentDef> experimentById;
+
+    public record LabSettings(Requirement unlock, List<String> resets) {
+        public static final LabSettings NONE = new LabSettings(Requirement.parse("ascension_count >= 1"),
+                List.of("cash", "uncollected", "generators", "tree:upgrades", "run", "overclock"));
+    }
+
+    /** A repeatable Quantum Laboratory experiment (laboratory.yml). */
+    public record ExperimentDef(String id, String name, int difficulty, List<String> description, String icon, List<Effect> effects,
+                                List<String> rulesText, String goalMetric, BigDecimal goalBase, double goalScale, double reward,
+                                double rewardScale, List<String> onlyGenerators, boolean noCashUpgrades, boolean noNetwork,
+                                Requirement unlock, int order) {}
+
+    /** Production Network settings (network.yml). */
+    public record NetworkSettings(Requirement unlock, double maxDivert, double divertStep, double cellBonus, double cellExponent, long autoTarget) {
+        public static final NetworkSettings NONE = new NetworkSettings(Requirement.parse("prestige_count >= 2"), 0.5, 0.05, 0.05, 0.5, 200);
+    }
+
+    /** Turns diverted production of some generators into a raw resource. */
+    public record Extractor(String id, Currency resource, List<String> generators, double perGenerator, String stat) {}
+
+    /** A converter: each craft consumes inputs and makes outputs * efficiency. */
+    public record NetworkSystem(String id, String name, List<String> description, String icon, Map<Currency, BigDecimal> inputs,
+                                Map<Currency, BigDecimal> outputs, double speed, Requirement unlock, int order,
+                                String group, double cap, String efficiencyFlag, double baseEfficiency,
+                                List<String> synergy, double synergyBonus) {
+        /** group: "network" (Production Network) or "dimension" (Dimensional Production). cap: max crafts/s (0 = none). */
+        public boolean dimensional() { return "dimension".equals(group); }
+    }
+
+    /** Holding bonus: production stat x(1 + bonus * held^exponent). */
+    public record HoldingBonus(Currency currency, String stat, double bonus, double exponent) {}
+
+    public record DimensionSettings(Requirement unlock) {
+        public static final DimensionSettings NONE = new DimensionSettings(Requirement.parse("singularity_count >= 1"));
+    }
+
+    /** A Generator Specialization path (see specializations.yml). */
+    public record SpecPath(String id, String name, String color, String icon, List<String> description, String perk, int order) {}
+
+    public record SpecSettings(Requirement unlock, double focusBonus, double offPathCost, double refocusRefund) {
+        public static final SpecSettings NONE = new SpecSettings(Requirement.parse("prestige_count >= 1"), 0.5, 2.0, 0.75);
+    }
 
     public record ResearchBranch(String id, String name, String color, String icon, String description, int order) {}
 
@@ -59,7 +111,7 @@ public final class GameContent {
             double overclockMultiplier, long overclockDurationSec, long overclockCooldownSec,
             Map<String, Requirement> bulkRequirements, long actionCooldownMs, int tickInterval,
             boolean offlineEnabled, double offlineCapHours, double offlineEfficiency, long offlineMinimumSeconds,
-            long maxOwnedPerGenerator) {}
+            long maxOwnedPerGenerator, double coreBonusExponent) {}
 
     private GameContent(Builder b) {
         settings = b.settings;
@@ -87,6 +139,18 @@ public final class GameContent {
         messages = b.messages;
         researchPoints = b.researchPoints;
         dimensionBaseExponent = b.dimensionExponent;
+        specPaths = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(b.specPaths));
+        specSettings = b.specSettings;
+        network = b.network;
+        extractors = List.copyOf(b.extractors);
+        systems = List.copyOf(b.systems);
+        lab = b.lab;
+        dimensions = b.dimensions;
+        holdingBonuses = List.copyOf(b.holdings);
+        experiments = List.copyOf(b.experiments);
+        Map<String, ExperimentDef> xm = new LinkedHashMap<>();
+        experiments.forEach(x -> xm.put(x.id(), x));
+        experimentById = java.util.Collections.unmodifiableMap(xm);
     }
 
     public List<UpgradeDef> tree(String id) { return trees.getOrDefault(id, List.of()); }
@@ -111,6 +175,10 @@ public final class GameContent {
         YamlConfiguration auto = files.apply("automation.yml");
         YamlConfiguration ach = files.apply("achievements.yml");
         YamlConfiguration msg = files.apply("messages.yml");
+        YamlConfiguration spec = files.apply("specializations.yml");
+        YamlConfiguration net = files.apply("network.yml");
+        YamlConfiguration labY = files.apply("laboratory.yml");
+        YamlConfiguration dimY = files.apply("dimensions.yml");
 
         b.settings = parseSettings(config, errors);
         b.messages = new Messages(msg);
@@ -141,6 +209,15 @@ public final class GameContent {
         parseTree(prestige.getConfigurationSection("quantum-upgrades"), "quantum", Currency.QUANTUM_SHARDS, b, errors, "prestige.yml/quantum-upgrades");
         parseTree(prestige.getConfigurationSection("reality-upgrades"), "reality", Currency.COSMIC_ESSENCE, b, errors, "prestige.yml/reality-upgrades");
 
+        // generic layer shops: shops.<tree-id>: {currency, nodes: {...}} — any future layer can add one here
+        ConfigurationSection shops = prestige.getConfigurationSection("shops");
+        if (shops != null) for (String tree : shops.getKeys(false)) {
+            ConfigurationSection sh = shops.getConfigurationSection(tree);
+            try {
+                parseTree(sh.getConfigurationSection("nodes"), tree, Currency.parse(sh.getString("currency", "ENERGY_CORES")), b, errors, "prestige.yml/shops/" + tree);
+            } catch (Exception e) { errors.add("prestige.yml/shops/" + tree + ": " + e.getMessage()); }
+        }
+
         ConfigurationSection ls = prestige.getConfigurationSection("layers");
         if (ls == null) errors.add("prestige.yml: missing 'layers'");
         else {
@@ -153,9 +230,18 @@ public final class GameContent {
                             req(s, "metric"), req(s, "claimed-counter"), s.getStringList("gain-counters"),
                             s.getDouble("coefficient", 1), big(s, "divisor"), s.getDouble("exponent", 0.5),
                             BigMath.parse(s.getString("minimum-reward", "1")), Requirement.parse(s.getString("unlock", "")),
-                            s.getStringList("resets"), s.getStringList("keeps")));
+                            s.getStringList("resets"), s.getStringList("keeps"), s.getStringList("description"),
+                            s.getStringList("requires-layers"), s.getString("shop", ""), s.getString("shop-name", ""),
+                            s.getStringList("unlocks")));
                 } catch (Exception e) { errors.add("prestige.yml/layers/" + id + ": " + e.getMessage()); }
             }
+        }
+
+        for (LayerDef l : b.layers) {
+            for (String pre : l.requiresLayers())
+                if (b.layers.stream().noneMatch(o -> o.id().equals(pre))) errors.add("prestige.yml/layers/" + l.id() + ": unknown requires-layers '" + pre + "'");
+            if (l.hasShop() && b.upgrades.values().stream().noneMatch(u -> u.tree().equals(l.shop())))
+                errors.add("prestige.yml/layers/" + l.id() + ": shop '" + l.shop() + "' has no nodes");
         }
 
         ConfigurationSection rb = research.getConfigurationSection("branches");
@@ -174,6 +260,80 @@ public final class GameContent {
             if (u.tree().equals("research") && (u.branch() == null || !b.branches.containsKey(u.branch())))
                 errors.add("research.yml/nodes/" + u.id() + ": unknown branch '" + u.branch() + "'");
         }
+
+        // ---- generator specializations
+        if (spec != null) {
+            b.specSettings = new SpecSettings(Requirement.parse(spec.getString("settings.unlock", "prestige_count >= 1")),
+                    spec.getDouble("settings.focus-bonus", 0.5), spec.getDouble("settings.off-path-cost", 2.0),
+                    Math.max(0, Math.min(1, spec.getDouble("settings.refocus-refund", 0.75))));
+            ConfigurationSection ps = spec.getConfigurationSection("paths");
+            int po = 0;
+            if (ps != null) for (String id : ps.getKeys(false)) {
+                ConfigurationSection s = ps.getConfigurationSection(id);
+                b.specPaths.put(id, new SpecPath(id, s.getString("name", id), s.getString("color", "<white>"), s.getString("icon", "BOOK"),
+                        s.getStringList("description"), s.getString("perk", ""), po++));
+            }
+            parseTree(spec.getConfigurationSection("nodes"), "specialization", Currency.ENERGY_CORES, b, errors, "specializations.yml/nodes");
+            for (UpgradeDef u : b.upgrades.values())
+                if (u.tree().equals("specialization") && (u.branch() == null || !b.specPaths.containsKey(u.branch())))
+                    errors.add("specializations.yml/nodes/" + u.id() + ": unknown path '" + u.branch() + "'");
+        }
+
+        // ---- production network
+        if (net != null) {
+            b.network = new NetworkSettings(Requirement.parse(net.getString("settings.unlock", "prestige_count >= 2")),
+                    Math.max(0, Math.min(0.95, net.getDouble("settings.max-divert", 0.5))), Math.max(0.01, net.getDouble("settings.divert-step", 0.05)),
+                    net.getDouble("settings.cell-bonus", 0.05), net.getDouble("settings.cell-exponent", 0.5), net.getLong("settings.auto-target", 200));
+            ConfigurationSection es = net.getConfigurationSection("extractors");
+            if (es != null) for (String id : es.getKeys(false)) {
+                try {
+                    ConfigurationSection s = es.getConfigurationSection(id);
+                    b.extractors.add(new Extractor(id, Currency.parse(s.getString("resource", "ORE")), s.getStringList("generators"),
+                            s.getDouble("per-generator", 0.05), s.getString("stat", "network." + id)));
+                } catch (Exception e) { errors.add("network.yml/extractors/" + id + ": " + e.getMessage()); }
+            }
+            parseSystems(net.getConfigurationSection("systems"), "network", b, errors, "network.yml/systems");
+            parseTree(net.getConfigurationSection("upgrades"), "network", Currency.ALLOY, b, errors, "network.yml/upgrades");
+        }
+
+        // ---- quantum laboratory
+        if (labY != null) {
+            List<String> rs = labY.getStringList("settings.resets");
+            b.lab = new LabSettings(Requirement.parse(labY.getString("settings.unlock", "ascension_count >= 1")),
+                    rs.isEmpty() ? LabSettings.NONE.resets() : List.copyOf(rs));
+            ConfigurationSection xs = labY.getConfigurationSection("experiments");
+            int xo = 0;
+            if (xs != null) for (String id : xs.getKeys(false)) {
+                try {
+                    ConfigurationSection s = xs.getConfigurationSection(id);
+                    List<Effect> effects = new ArrayList<>();
+                    for (String e : s.getStringList("effects")) effects.add(Effect.parse(e));
+                    double scale = s.getDouble("goal-scale", 10);
+                    if (scale < 1) throw new IllegalArgumentException("goal-scale must be >= 1");
+                    b.experiments.add(new ExperimentDef(id, s.getString("name", id), s.getInt("difficulty", 1), s.getStringList("description"),
+                            s.getString("icon", "BREWING_STAND"), List.copyOf(effects), s.getStringList("rules-text"), s.getString("goal", "run_earnings"),
+                            big(s, "goal-base"), scale, s.getDouble("reward", 1), s.getDouble("reward-scale", 1.5),
+                            s.getStringList("only-generators"), s.getBoolean("no-cash-upgrades", false), s.getBoolean("no-network", false),
+                            Requirement.parse(s.getString("unlock", "")), xo++));
+                } catch (Exception e) { errors.add("laboratory.yml/experiments/" + id + ": " + e.getMessage()); }
+            }
+            parseTree(labY.getConfigurationSection("research"), "lab", Currency.QUANTUM_PARTICLES, b, errors, "laboratory.yml/research");
+        }
+
+        // ---- dimensional production
+        if (dimY != null) {
+            b.dimensions = new DimensionSettings(Requirement.parse(dimY.getString("settings.unlock", "singularity_count >= 1")));
+            parseSystems(dimY.getConfigurationSection("systems"), "dimension", b, errors, "dimensions.yml/systems");
+            for (Map<?, ?> m : dimY.getMapList("holding-bonuses")) {
+                try {
+                    b.holdings.add(new HoldingBonus(Currency.parse(String.valueOf(m.get("currency"))), String.valueOf(m.get("stat")),
+                            Double.parseDouble(String.valueOf(m.get("bonus"))), Double.parseDouble(String.valueOf(m.get("exponent")))));
+                } catch (Exception e) { errors.add("dimensions.yml/holding-bonuses: " + e.getMessage()); }
+            }
+            parseTree(dimY.getConfigurationSection("research"), "dimension", Currency.COSMIC_ENERGY, b, errors, "dimensions.yml/research");
+        }
+        for (NetworkSystem sys : b.systems) for (String partner : sys.synergy())
+            if (b.systems.stream().noneMatch(o -> o.id().equals(partner))) errors.add("systems/" + sys.id() + ": unknown synergy partner '" + partner + "'");
 
         ConfigurationSection as = auto.getConfigurationSection("automation");
         if (as != null) for (String id : as.getKeys(false)) {
@@ -250,7 +410,8 @@ public final class GameContent {
                 c.getLong("game.overclock.cooldown-seconds", 900), bulk, c.getLong("game.action-cooldown-ms", 75),
                 Math.max(1, c.getInt("game.tick-interval-ticks", 20)), c.getBoolean("offline.enabled", true),
                 c.getDouble("offline.cap-hours", 8), c.getDouble("offline.efficiency", 0.5),
-                c.getLong("offline.minimum-seconds", 60), c.getLong("game.max-owned-per-generator", 1_000_000));
+                c.getLong("offline.minimum-seconds", 60), c.getLong("game.max-owned-per-generator", 1_000_000),
+                c.getDouble("game.core-bonus-exponent", 1));
     }
 
     private static GeneratorDef parseGenerator(String id, ConfigurationSection s, int order, Settings st) {
@@ -260,6 +421,33 @@ public final class GameContent {
                 BigMath.parse(s.getString("milestone-multiplier", "2")),
                 max <= 0 ? (st == null ? 1_000_000 : st.maxOwnedPerGenerator()) : max,
                 Requirement.parse(s.getString("unlock", "")));
+    }
+
+    private static void parseSystems(ConfigurationSection sec, String group, Builder b, List<String> errors, String where) {
+        if (sec == null) return;
+        for (String id : sec.getKeys(false)) {
+            try {
+                ConfigurationSection s = sec.getConfigurationSection(id);
+                Map<Currency, BigDecimal> in = amounts(s.getConfigurationSection("inputs")), out = amounts(s.getConfigurationSection("outputs"));
+                if (in.isEmpty() || out.isEmpty()) throw new IllegalArgumentException("inputs and outputs are required");
+                if (s.getDouble("speed", 0) <= 0) throw new IllegalArgumentException("speed must be > 0");
+                if (b.systems.stream().anyMatch(o -> o.id().equals(id))) throw new IllegalArgumentException("duplicate system id");
+                b.systems.add(new NetworkSystem(id, s.getString("name", id), s.getStringList("description"), s.getString("icon", "FURNACE"),
+                        in, out, s.getDouble("speed"), Requirement.parse(s.getString("unlock", "")), b.systems.size(), group,
+                        Math.max(0, s.getDouble("cap", 0)), s.getString("efficiency-flag", ""), Math.max(0, Math.min(1, s.getDouble("base-efficiency", 1))),
+                        List.copyOf(s.getStringList("synergy")), s.getDouble("synergy-bonus", 0)));
+            } catch (Exception e) { errors.add(where + "/" + id + ": " + e.getMessage()); }
+        }
+    }
+
+    private static Map<Currency, BigDecimal> amounts(ConfigurationSection sec) {
+        Map<Currency, BigDecimal> m = new LinkedHashMap<>();
+        if (sec != null) for (String k : sec.getKeys(false)) {
+            BigDecimal v = BigMath.parse(sec.getString(k));
+            if (v.signum() <= 0) throw new IllegalArgumentException(k + " amount must be > 0");
+            m.put(Currency.parse(k), v);
+        }
+        return java.util.Collections.unmodifiableMap(m);
     }
 
     private static void parseTree(ConfigurationSection sec, String tree, Currency defCurrency, Builder b,
@@ -301,6 +489,15 @@ public final class GameContent {
         final Map<String, AutomationDef> automation = new LinkedHashMap<>();
         ResearchPoints researchPoints;
         double dimensionExponent;
+        final Map<String, SpecPath> specPaths = new LinkedHashMap<>();
+        SpecSettings specSettings = SpecSettings.NONE;
+        NetworkSettings network = NetworkSettings.NONE;
+        final List<Extractor> extractors = new ArrayList<>();
+        final List<NetworkSystem> systems = new ArrayList<>();
+        LabSettings lab = LabSettings.NONE;
+        DimensionSettings dimensions = DimensionSettings.NONE;
+        final List<HoldingBonus> holdings = new ArrayList<>();
+        final List<ExperimentDef> experiments = new ArrayList<>();
     }
 
     public static final class ContentException extends RuntimeException {

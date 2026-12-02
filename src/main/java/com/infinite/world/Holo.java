@@ -49,6 +49,38 @@ public final class Holo {
         });
     }
 
+    /**
+     * Like {@link #block} but splits a long block into segments along its longest axis so each piece stays
+     * close to cube-shaped: a single 0.25 x 5 x 0.25 display stretches its texture 20x, a stack does not.
+     * Thin bars (smallest side under 0.15) are split less, since the stretch is hardly visible on them.
+     */
+    public static java.util.List<BlockDisplay> blocks(World w, Location loc, Material m, float sx, float sy, float sz, float y,
+                                                      boolean visibleByDefault, boolean glow) {
+        return blocks(w, loc, m, sx, sy, sz, 0, y, 0, 0, visibleByDefault, glow);
+    }
+
+    public static java.util.List<BlockDisplay> blocks(World w, Location loc, Material m, float sx, float sy, float sz,
+                                                      float ox, float y, float oz, float tiltDeg, boolean visibleByDefault, boolean glow) {
+        float[] d = {sx, sy, sz};
+        int axis = sx >= sy && sx >= sz ? 0 : sy >= sz ? 1 : 2;
+        float[] others = {d[(axis + 1) % 3], d[(axis + 2) % 3]};
+        float mid = Math.max(others[0], others[1]), min = Math.min(others[0], others[1]);
+        int cap = min < 0.15f ? 4 : 16;
+        int n = tiltDeg != 0 || mid <= 0 ? 1 : Math.max(1, Math.min(cap, Math.round(d[axis] / mid)));
+        java.util.List<BlockDisplay> out = new java.util.ArrayList<>(n);
+        if (n == 1) { out.add(block(w, loc, m, sx, sy, sz, ox, y, oz, tiltDeg, visibleByDefault, glow)); return out; }
+        float len = d[axis] / n;
+        for (int i = 0; i < n; i++) {
+            float off = -d[axis] / 2f + len * i + len / 2f;
+            switch (axis) {
+                case 0 -> out.add(block(w, loc, m, len, sy, sz, ox + off, y, oz, 0, visibleByDefault, glow));
+                case 1 -> out.add(block(w, loc, m, sx, len, sz, ox, y + len * i, oz, 0, visibleByDefault, glow));
+                default -> out.add(block(w, loc, m, sx, sy, len, ox, y, oz + off, 0, visibleByDefault, glow));
+            }
+        }
+        return out;
+    }
+
     public static TextDisplay text(World w, Location loc, boolean fixed, boolean visibleByDefault, float scale) {
         return w.spawn(loc, TextDisplay.class, t -> {
             t.setBillboard(fixed ? Display.Billboard.FIXED : Display.Billboard.CENTER);
@@ -78,6 +110,23 @@ public final class Holo {
         if (t == null || !t.isValid()) return;
         Component c = Text.mm(mm);
         if (!c.equals(t.text())) t.text(c);
+    }
+
+    /**
+     * Sets text and shrinks the display so its widest line fits {@code maxWidth} blocks
+     * (Minecraft's font is ~6px per glyph, 40px per block at scale 1).
+     */
+    public static void fit(TextDisplay t, String mm, float baseScale, double maxWidth) {
+        if (t == null || !t.isValid()) return;
+        set(t, mm);
+        int widest = 1;
+        for (String line : Text.strip(mm).split("\n")) widest = Math.max(widest, line.length());
+        boolean bold = mm.contains("<bold>");
+        double px = widest * (bold ? 7.0 : 6.0) + 2;
+        float sc = (float) Math.min(baseScale, maxWidth / (px / 40.0));
+        Transformation cur = t.getTransformation();
+        if (Math.abs(cur.getScale().x - sc) < 0.005f) return;
+        t.setTransformation(new Transformation(cur.getTranslation(), cur.getLeftRotation(), new Vector3f(sc, sc, sc), cur.getRightRotation()));
     }
 
     /** Advance a spinning display by {@code degrees}; the client interpolates over its teleport duration. */

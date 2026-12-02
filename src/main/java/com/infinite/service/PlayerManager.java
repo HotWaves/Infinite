@@ -74,6 +74,7 @@ public final class PlayerManager {
         PlayerSession s = new PlayerSession(d);
         sessions.put(p.getUniqueId(), s);
         engine.refresh(s);
+        engine.clampClaims(s);
         return s;
     }
 

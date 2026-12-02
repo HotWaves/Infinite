@@ -35,7 +35,15 @@ public final class GameEngine {
     public GameEngine(GameContent content, LongSupplier clock) {
         this.content = content;
         this.clock = clock;
+        this.network = new Network(this);
+        this.lab = new Lab(this);
     }
+
+    /** Quantum Laboratory (post-Ascension experiments). */
+    public final Lab lab;
+
+    /** Production Network (post-Prestige resource conversion). */
+    public final Network network;
 
     public GameContent content() { return content; }
     public void content(GameContent c) { this.content = c; }
@@ -84,6 +92,12 @@ public final class GameEngine {
             if (unknown) fixes.add("removed unknown achievement " + a);
             return unknown;
         });
+        // migration: Ascension now scores the cores earned during the current ascension only
+        if (!d.counters().containsKey("cores_since_ascension") && d.counter("cores_since_singularity").signum() > 0) {
+            d.counter("cores_since_ascension", d.counterLong("ascension_count") == 0 ? d.counter("cores_since_singularity") : BigDecimal.ZERO);
+            d.counter("shards_claimed", BigDecimal.ZERO);
+            fixes.add("seeded cores_since_ascension");
+        }
         if (d.runStart() <= 0) d.runStart(now());
         if (d.firstJoin() <= 0) d.firstJoin(now());
         if (d.totalOwned() == 0 && d.counter(PlayerData.C_PURCHASES).signum() == 0)
@@ -96,12 +110,84 @@ public final class GameEngine {
     public StatSheet computeStats(PlayerData d) {
         GameContent c = content;
         StatSheet s = new StatSheet();
+        String focus = d.settingOr(SPEC_FOCUS, "");
+        double bonus = c.specSettings.focusBonus();
         for (Map.Entry<String, Integer> e : d.upgrades().entrySet()) {
             UpgradeDef u = c.upgradeById.get(e.getKey());
             if (u == null) continue;
-            for (Effect ef : u.effects()) s.apply(ef, e.getValue());
+            boolean focused = u.tree().equals(SPEC_TREE) && focus.equals(u.branch());
+            for (Effect ef : u.effects()) s.apply(focused ? focusScaled(ef, bonus) : ef, e.getValue());
         }
+        var experiment = c.experimentById.get(d.settingOr(Lab.ACTIVE, ""));
+        if (experiment != null) for (Effect ef : experiment.effects()) s.apply(ef, 1);   // experiment rules
         return s;
+    }
+
+    // ============================================================================ specializations
+
+    public static final String SPEC_TREE = "specialization";
+    public static final String SPEC_FOCUS = "spec.focus";
+
+    /**
+     * Focus-path effects are stronger: ADD x(1+bonus); MULT ^(1+bonus) when it is a boost (&gt; 1) or a discount
+     * (&lt; 1 on a cost stat). Penalties (cost MULT &gt; 1) are NOT amplified. Flags are unchanged.
+     */
+    static Effect focusScaled(Effect ef, double bonus) {
+        return switch (ef.mode()) {
+            case FLAG -> ef;
+            case ADD -> new Effect(ef.stat(), Effect.Mode.ADD, ef.value() * (1 + bonus));
+            case MULT -> {
+                boolean penalty = ef.stat().startsWith("cost.") ? ef.value() > 1 : ef.value() < 1;
+                yield penalty ? ef : new Effect(ef.stat(), Effect.Mode.MULT, Math.pow(ef.value(), 1 + bonus));
+            }
+        };
+    }
+
+    public boolean specUnlocked(PlayerSession s) { return meets(s, content.specSettings.unlock()); }
+
+    /** Chosen focus path id, or null. */
+    public String specFocus(PlayerSession s) {
+        String f = s.data.settingOr(SPEC_FOCUS, "");
+        return content.specPaths.containsKey(f) ? f : null;
+    }
+
+    /** Cores spent on specialization nodes (what a refocus refunds from). */
+    public BigDecimal specSpent(PlayerSession s) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (UpgradeDef u : content.tree(SPEC_TREE)) {
+            int lvl = s.data.level(u.id());
+            for (int k = 0; k < lvl; k++) total = BigMath.add(total, Economy.upgradeCost(u, k, specCostMultiplier(s.data, u)));
+        }
+        return total;
+    }
+
+    /** Refund a change of focus would give right now. */
+    public BigDecimal refocusRefund(PlayerSession s) {
+        return BigMath.normalize(BigMath.mul(specSpent(s), BigMath.of(content.specSettings.refocusRefund()))).setScale(0, java.math.RoundingMode.FLOOR);
+    }
+
+    /**
+     * Sets the focus path. The first choice is free; changing it resets every specialization node and refunds
+     * refocus-refund of the cores spent. Returns OK, LOCKED (not unlocked), INVALID (unknown/same path).
+     */
+    public Status setSpecFocus(PlayerSession s, String path) {
+        if (!specUnlocked(s)) return Status.LOCKED;
+        if (path == null || !content.specPaths.containsKey(path) || path.equals(specFocus(s))) return Status.INVALID;
+        if (specFocus(s) != null) {
+            BigDecimal refund = refocusRefund(s);
+            for (UpgradeDef u : content.tree(SPEC_TREE)) s.data.level(u.id(), 0);
+            if (refund.signum() > 0) s.data.addBalance(Currency.ENERGY_CORES, refund);
+            s.data.incCounter("spec_refocus_count");
+        }
+        s.data.setting(SPEC_FOCUS, path);
+        s.statsDirty = true;
+        refresh(s);
+        return Status.OK;
+    }
+
+    private BigDecimal specCostMultiplier(PlayerData d, UpgradeDef u) {
+        String focus = d.settingOr(SPEC_FOCUS, "");
+        return !focus.isEmpty() && !focus.equals(u.branch()) ? BigMath.of(content.specSettings.offPathCost()) : BigDecimal.ONE;
     }
 
     /** Rebuilds stats if needed and recomputes income. Cheap enough to run every production tick. */
@@ -118,16 +204,21 @@ public final class GameEngine {
         PlayerData d = s.data;
         StatSheet st = s.stats;
         BigDecimal raw = BigDecimal.ZERO;
-        double synergy = st.additive("quantum.synergy");
+        double synergy = st.additive("quantum.synergy") + st.additive("spec.chain");
+        double milestoneBonus = st.additive("spec.milestone");
+        double resonance = st.additive("lab.resonance");
+        BigDecimal resonanceMult = resonance > 0 && d.owned("basic") >= 50
+                ? BigMath.pow(BigMath.of(1 + resonance * 50), d.owned("basic") / 50) : BigDecimal.ONE;
         long prevOwned = 0;
         s.generatorIncome.clear();
         for (GeneratorDef g : c.generators) {
-            long owned = d.owned(g.id());
+            long owned = lab.generatorBlocked(s, g.id()) ? 0 : d.owned(g.id());   // experiment rule: idle
             BigDecimal typeMult = BigMath.mul(st.multiplier("production.gen." + g.id()), st.multiplier("production.generators"));
             if (synergy > 0 && prevOwned > 0) {
                 typeMult = BigMath.mul(typeMult, BigMath.of(1 + synergy * Math.floor(prevOwned / 10.0)));
             }
-            BigDecimal out = Economy.generatorOutput(g, owned, typeMult);
+            if (resonanceMult.compareTo(BigDecimal.ONE) > 0) typeMult = BigMath.mul(typeMult, resonanceMult);
+            BigDecimal out = Economy.generatorOutput(g, owned, typeMult, milestoneBonus);
             if (out.signum() > 0) s.generatorIncome.put(g.id(), out);
             raw = BigMath.add(raw, out);
             prevOwned = owned;
@@ -135,7 +226,9 @@ public final class GameEngine {
         BigDecimal global = globalMultiplier(s);
         s.rawIncome = BigMath.normalize(raw);
         s.globalMultiplier = global;
-        s.income = BigMath.normalize(BigMath.mul(raw, global));
+        double divert = Math.max(0, network.divert(s) - st.additive("lab.free_divert"));   // Entangled Supply: free share
+        BigDecimal kept = divert > 0 ? BigMath.mul(raw, BigMath.of(1 - divert)) : raw;   // diverted share feeds the network
+        s.income = BigMath.normalize(BigMath.mul(kept, global));
         // per-generator display values include the global multiplier
         s.generatorIncome.replaceAll((k, v) -> BigMath.normalize(BigMath.mul(v, global)));
         double storageSec = c.settings.storageSeconds() + st.additive("storage.seconds");
@@ -157,8 +250,19 @@ public final class GameEngine {
         BigDecimal cores = d.balance(Currency.ENERGY_CORES);
         if (cores.signum() > 0) {
             double perCore = (c.settings.coreBonusPercent() + st.additive("prestige.core_bonus")) / 100.0;
-            m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(cores, BigMath.of(perCore))));
+            // diminishing returns: bonus = perCore * cores^exponent (exponent 1 = linear)
+            double exp = c.settings.coreBonusExponent();
+            BigDecimal effective = exp == 1 ? cores : BigMath.powReal(cores, exp);
+            m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(effective, BigMath.of(perCore))));
         }
+        double observer = st.additive("lab.observer");
+        if (observer > 0 && lab.active(s) == null) m = BigMath.mul(m, BigMath.of(1 + observer));
+        double holding = network.holdingMultiplier(s, "production");
+        if (holding > 1) m = BigMath.mul(m, BigMath.of(holding));
+        double cells = network.cellMultiplier(s);
+        if (cells > 1) m = BigMath.mul(m, BigMath.of(cells));
+        double automated = st.additive("spec.automated");
+        if (automated > 0 && st.has("unlock.auto_buy")) m = BigMath.mul(m, BigMath.of(1 + automated));
         BigDecimal dm = d.balance(Currency.DARK_MATTER);
         if (dm.signum() > 0) m = BigMath.mul(m, Economy.dimensionalMultiplier(dm, dimensionExponent(s)));
         double momentum = st.additive("quantum.momentum");
@@ -186,6 +290,19 @@ public final class GameEngine {
     // ============================================================================ metrics
 
     /** Resolves a requirement key against the player's progression. Unknown keys fall back to counters. */
+    /** 0..1 progress toward a requirement (the least-complete ">=" condition; others count as met or not). */
+    public double progress(PlayerSession s, com.infinite.model.Requirement r) {
+        if (r.isEmpty() || r.test(k -> metric(s, k))) return 1;
+        double worst = 1;
+        for (var c : r.conditions()) {
+            BigDecimal have = metric(s, c.key());
+            if (c.test(have)) continue;
+            double f = c.op().startsWith(">") && c.value().signum() > 0 ? Math.min(1, have.doubleValue() / c.value().doubleValue()) : 0;
+            worst = Math.min(worst, Double.isFinite(f) ? f : 0);
+        }
+        return worst;
+    }
+
     public BigDecimal metric(PlayerSession s, String key) {
         PlayerData d = s.data;
         GameContent c = content;
@@ -206,6 +323,8 @@ public final class GameEngine {
             };
         }
         return switch (k) {
+            case "cells", "energy_cells" -> d.balance(Currency.ENERGY_CELLS);
+            case "particles", "quantum_particles" -> d.balance(Currency.QUANTUM_PARTICLES);
             case "cash" -> d.cash();
             case "income" -> s.income;
             case "uncollected" -> d.uncollected();
@@ -249,6 +368,7 @@ public final class GameEngine {
     }
 
     public boolean generatorUnlocked(PlayerSession s, GeneratorDef g) {
+        if (lab.generatorBlocked(s, g.id())) return false;   // experiment rule (only some generators)
         return s.data.owned(g.id()) > 0 || meets(s, g.unlock());
     }
 
@@ -277,6 +397,8 @@ public final class GameEngine {
             qty = Math.min(qty, room);
         }
         BigDecimal cost = Economy.bulkCost(g, owned, qty, mult);
+        double bulk = Math.min(0.4, s.stats.additive("spec.bulk_discount"));
+        if (bulk > 0 && qty >= 10) cost = BigMath.normalize(BigMath.mul(cost, BigMath.of(1 - bulk)));
         return new Purchase(s.data.cash().compareTo(cost) >= 0 ? Status.OK : Status.NOT_ENOUGH, qty, cost);
     }
 
@@ -291,6 +413,8 @@ public final class GameEngine {
         if (!s.data.trySpend(Currency.CASH, q.cost())) return new Purchase(Status.NOT_ENOUGH, q.quantity(), q.cost());
         s.data.owned(g.id(), s.data.owned(g.id()) + q.quantity());
         s.data.addCounter(PlayerData.C_PURCHASES, BigDecimal.valueOf(q.quantity()));
+        double refund = Math.min(0.5, s.stats.additive("spec.refund"));
+        if (refund > 0) s.data.addBalance(Currency.CASH, BigMath.normalize(BigMath.mul(q.cost(), BigMath.of(refund))));   // not counted as earnings
         recomputeIncome(s);
         return q;
     }
@@ -298,7 +422,8 @@ public final class GameEngine {
     // ============================================================================ upgrades (all trees)
 
     public BigDecimal upgradeCostMultiplier(PlayerSession s, UpgradeDef u) {
-        return s.stats.multiplier("cost." + u.tree());
+        BigDecimal m = s.stats.multiplier("cost." + u.tree());
+        return u.tree().equals(SPEC_TREE) ? BigMath.mul(m, specCostMultiplier(s.data, u)) : m;
     }
 
     public BigDecimal upgradeCost(PlayerSession s, UpgradeDef u) {
@@ -306,17 +431,48 @@ public final class GameEngine {
     }
 
     public boolean prerequisitesMet(PlayerSession s, UpgradeDef u) {
-        for (var e : u.prerequisites().entrySet()) if (s.data.level(e.getKey()) < e.getValue()) return false;
+        for (var e : u.prerequisites().entrySet()) {
+            if (s.data.level(e.getKey()) >= e.getValue()) continue;
+            UpgradeDef pre = content.upgradeById.get(e.getKey());
+            // a feature unlock owned through a higher layer counts as having bought it
+            if (pre != null && pre.maxLevel() == 1 && grantedElsewhere(s, pre) != null) continue;
+            return false;
+        }
         return true;
     }
 
     public boolean upgradeVisible(PlayerSession s, UpgradeDef u) {
+        if (u.tree().equals(SPEC_TREE) && (!specUnlocked(s) || specFocus(s) == null)) return s.data.level(u.id()) > 0;
         return s.data.level(u.id()) > 0 || meets(s, u.unlock());
+    }
+
+    /**
+     * If every effect of {@code u} is a feature flag that another upgrade the player owns (research, Energy
+     * Shop, ...) already grants, returns that upgrade; buying {@code u} would do nothing. Otherwise null.
+     */
+    public UpgradeDef grantedElsewhere(PlayerSession s, UpgradeDef u) {
+        if (u.effects().isEmpty() || s.data.level(u.id()) > 0) return null;
+        UpgradeDef source = null;
+        for (com.infinite.model.Effect ef : u.effects()) {
+            if (ef.mode() != com.infinite.model.Effect.Mode.FLAG) return null;
+            UpgradeDef found = null;
+            for (UpgradeDef o : content.upgradeById.values()) {
+                if (o == u || s.data.level(o.id()) <= 0) continue;
+                for (com.infinite.model.Effect oe : o.effects())
+                    if (oe.mode() == com.infinite.model.Effect.Mode.FLAG && oe.stat().equals(ef.stat())) { found = o; break; }
+                if (found != null) break;
+            }
+            if (found == null) return null;
+            source = found;
+        }
+        return source;
     }
 
     public Status upgradeStatus(PlayerSession s, UpgradeDef u) {
         int lvl = s.data.level(u.id());
         if (u.isMaxed(lvl)) return Status.MAXED;
+        if (u.tree().equals("upgrades") && lab.cashUpgradesBlocked(s)) return Status.LOCKED;   // experiment rule
+        if (grantedElsewhere(s, u) != null) return Status.MAXED;   // feature already unlocked by a higher layer
         if (!upgradeVisible(s, u)) return Status.LOCKED;
         if (!prerequisitesMet(s, u)) return Status.PREREQUISITE;
         return s.data.balance(u.currency()).compareTo(upgradeCost(s, u)) >= 0 ? Status.OK : Status.NOT_ENOUGH;
@@ -365,6 +521,8 @@ public final class GameEngine {
             if (whole > 0) d.addBalance(Currency.RESEARCH_POINTS, BigDecimal.valueOf(whole));
         }
         tickCosmic(s, dt);
+        network.tick(s, dt);
+        lab.tick(s, dt);
         double echo = s.stats.additive("quantum.echo");
         if (echo > 0) {
             s.echoTimer += dt;
@@ -383,7 +541,7 @@ public final class GameEngine {
         List<CosmicGeneratorDef> list = content.cosmicGenerators;
         if (list.isEmpty()) return;
         PlayerData d = s.data;
-        BigDecimal mult = BigMath.mul(s.stats.multiplier("cosmic.production"), BigMath.of(dt));
+        BigDecimal mult = BigMath.mul(BigMath.mul(s.stats.multiplier("cosmic.production"), BigMath.of(network.holdingMultiplier(s, "cosmic.production"))), BigMath.of(dt));
         // lowest tier first so freshly produced units start producing next tick (stable ordering)
         for (CosmicGeneratorDef g : list) {
             BigDecimal amount = d.cosmicAmount(g.id());
@@ -445,8 +603,39 @@ public final class GameEngine {
         return Economy.layerReward(l, d.counter(l.metricCounter()), d.counter(l.claimedCounter()), layerGainMultiplier(s, l));
     }
 
+    /**
+     * Balance changes can leave a profile having claimed more than the current formula would ever pay,
+     * which silently blocks all future rewards. Lower the claim to the current total (never grants anything).
+     */
+    public void clampClaims(PlayerSession s) {
+        PlayerData d = s.data;
+        for (LayerDef l : content.layers) {
+            BigDecimal total = Economy.layerTotal(l, d.counter(l.metricCounter()), layerGainMultiplier(s, l));
+            if (d.counter(l.claimedCounter()).compareTo(total) > 0) d.counter(l.claimedCounter(), total);
+        }
+    }
+
     public boolean layerUnlocked(PlayerSession s, LayerDef l) {
-        return s.data.counter(l.id() + "_count").signum() > 0 || meets(s, l.unlock());
+        if (s.data.counter(l.countKey()).signum() > 0) return true;
+        return prerequisiteLayersMet(s, l) && meets(s, l.unlock());
+    }
+
+    /** Every layer in requires-layers performed at least once. */
+    public boolean prerequisiteLayersMet(PlayerSession s, LayerDef l) {
+        for (String pre : l.requiresLayers()) if (s.data.counter(pre + "_count").signum() <= 0) return false;
+        return true;
+    }
+
+    /** True once the player has performed this layer or holds its currency (shows its systems/shop). */
+    public boolean layerReached(PlayerSession s, LayerDef l) {
+        return s.data.counter(l.countKey()).signum() > 0 || s.data.balance(l.currency()).signum() > 0;
+    }
+
+    /** Highest layer performed at least once (by order), or null. */
+    public LayerDef highestLayer(PlayerSession s) {
+        LayerDef best = null;
+        for (LayerDef l : content.layers) if (s.data.counter(l.countKey()).signum() > 0) best = l;
+        return best;
     }
 
     /** Metric value needed for the next whole unit of reward. */
@@ -476,6 +665,7 @@ public final class GameEngine {
         StatSheet st = s.stats;
         // apply resets first, then credit (so resetting a currency never wipes the new reward)
         applyResets(s, l, st);
+        d.setting(Lab.ACTIVE, "");   // any layer reset ends a running experiment
         grantLayerCurrency(d, l, reward);
         d.incCounter(l.id() + "_count");
         if (reward.compareTo(d.counter(l.id() + "_best")) > 0) d.counter(l.id() + "_best", reward);
@@ -490,10 +680,13 @@ public final class GameEngine {
         for (String c : l.gainCounters()) d.addCounter(c, reward);
     }
 
-    private void applyResets(PlayerSession s, LayerDef l, StatSheet st) {
+    private void applyResets(PlayerSession s, LayerDef l, StatSheet st) { applyResets(s, l.resets(), st); }
+
+    /** Applies a list of reset targets (same syntax as a layer's 'resets'). */
+    void applyResets(PlayerSession s, List<String> resets, StatSheet st) {
         PlayerData d = s.data;
         GameContent c = content;
-        for (String target : l.resets()) {
+        for (String target : resets) {
             String t = target.trim();
             String lower = t.toLowerCase(Locale.ROOT);
             if (lower.equals("cash")) d.cash(BigDecimal.ZERO);

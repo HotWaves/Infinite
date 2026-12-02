@@ -27,8 +27,8 @@ public final class AutomationService {
     public AutomationLogic logic() { return logic; }
 
     public boolean enabled(PlayerSession s, String id) {
-        // auto-collect defaults on once unlocked; everything else defaults off
-        return s.data.settingBool("auto." + id, id.equals("auto-collect"));
+        // every automation is ON by default once unlocked (players can still turn it off)
+        return s.data.settingBool("auto." + id, true);
     }
 
     private boolean active(PlayerSession s, String id) {

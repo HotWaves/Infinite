@@ -51,10 +51,15 @@ public final class Economy {
 
     /** Production of one generator type before global multipliers. */
     public static BigDecimal generatorOutput(GeneratorDef g, long owned, BigDecimal typeMult) {
+        return generatorOutput(g, owned, typeMult, 0);
+    }
+
+    /** {@code milestoneBonus} is added to the generator's milestone multiplier (Expanded Capacity). */
+    public static BigDecimal generatorOutput(GeneratorDef g, long owned, BigDecimal typeMult, double milestoneBonus) {
         if (owned <= 0) return BigDecimal.ZERO;
         BigDecimal v = BigMath.mul(g.baseProduction(), BigDecimal.valueOf(owned));
         long lvl = g.level(owned);
-        if (lvl > 0) v = BigMath.mul(v, BigMath.pow(g.milestoneMultiplier(), lvl));
+        if (lvl > 0) v = BigMath.mul(v, BigMath.pow(milestoneBonus == 0 ? g.milestoneMultiplier() : BigMath.add(g.milestoneMultiplier(), BigMath.of(milestoneBonus)), lvl));
         return BigMath.mul(v, typeMult);
     }
 

@@ -49,8 +49,10 @@ help:
   - '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient> <dark_gray>— <gray>commands'
   - '<gray>Everything is in the hub: click machines, stations and wall terminals.'
   - '<white>/infinite hub <dark_gray>» <gray>return to the hub'
+  - '<white>/infinite generators|upgrades|prestige|research|stats|leaderboard <dark_gray>» <gray>go to that station'
   - '<white>/infinite overclock|hud'
   - '<white>/infinite collect <dark_gray>» <gray>collect stored earnings'
+  - '<white>/infinite tutorial [skip] <dark_gray>» <gray>restart or skip the tutorial'
 admin-help:
   - '<white>/infinite admin give|set <player> <currency> <amount>'
   - '<white>/infinite admin reset <player> <dark_gray>| <white>debug <player> <dark_gray>| <white>reload'

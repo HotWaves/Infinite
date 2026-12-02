@@ -29,7 +29,30 @@ public final class Requirement {
             };
         }
 
+        /** Plain-English goal, e.g. "Earn $10B in total" or "Prestige 3 times". */
         public String describe() {
+            if (op.equals(">=") || op.equals(">")) {
+                String n = NumberFormatter.format(value);
+                boolean one = value.compareTo(BigDecimal.ONE) == 0;
+                String times = one ? "once" : n + " times";
+                if (key.startsWith("gen:")) return "Own " + n + " " + cap(key.substring(4)) + (one ? "" : "s");
+                if (key.startsWith("upgrade:")) return "Upgrade " + cap(key.substring(8)) + " to level " + n;
+                switch (key) {
+                    case "lifetime", "lifetime_earnings": return "Earn $" + n + " in total";
+                    case "run_earnings": return "Earn $" + n + " this run";
+                    case "cash": return "Have $" + n + " cash";
+                    case "income": return "Make $" + n + "/s";
+                    case "prestige_count": return "Prestige " + times;
+                    case "ascension_count": return "Ascend " + times;
+                    case "singularity_count": return "Reach Singularity " + times;
+                    case "cores_since_singularity": return "Collect " + n + " Energy Cores";
+                    case "shards_total": return "Collect " + n + " Quantum Shards";
+                    case "generators", "generators_owned": return "Own " + n + " generators";
+                    case "purchases": return "Buy " + n + " generators";
+                    case "achievements": return "Unlock " + n + " achievements";
+                    default: break;
+                }
+            }
             return prettyKey(key) + " " + op.replace(">=", "≥").replace("<=", "≤") + " " + NumberFormatter.format(value);
         }
     }

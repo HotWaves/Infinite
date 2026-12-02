@@ -1,0 +1,184 @@
+# ============================================================
+#  Generator Specializations — unlocked by your first Prestige, bought with Energy Cores.
+#
+#  Pick ONE focus path. Your focus path's upgrades are stronger (focus-bonus), every other
+#  path costs more (off-path-cost). Changing focus resets all specialization upgrades and
+#  refunds refocus-refund of the cores you spent, so the choice matters.
+#  Nodes use the normal upgrade format; 'branch' must be one of the paths below.
+#  Specializations are reset by Ascension and Singularity (your focus choice is kept).
+# ============================================================
+settings:
+  unlock: 'prestige_count >= 1'
+  # Focus path effects are stronger: ADD effects x(1 + bonus), MULT effects ^(1 + bonus).
+  focus-bonus: 0.5
+  # Upgrades outside your focus path cost this much more.
+  off-path-cost: 2.0
+  # Share of spent cores refunded when you change focus.
+  refocus-refund: 0.75
+
+paths:
+  industrial:
+    name: 'Industrial'
+    color: '<#FF9D5C>'
+    icon: PISTON
+    description: ['Raw output: bigger production,', 'stronger milestones, generator chains.']
+    perk: 'Production upgrades +50% stronger'
+  efficiency:
+    name: 'Efficiency'
+    color: '<#5CFF9D>'
+    icon: EMERALD
+    description: ['Spend less, get more back:', 'discounts, bulk deals, recycling.']
+    perk: 'Discount upgrades +50% stronger'
+  automation:
+    name: 'Automation'
+    color: '<#7FD4FF>'
+    icon: OBSERVER
+    description: ['Let the machines play:', 'early auto-collect, auto-buy, auto-upgrade.']
+    perk: 'Automation upgrades +50% stronger'
+
+nodes:
+  # ------------------------------------------------------------ industrial
+  spec_turbines:
+    branch: industrial
+    name: '<#FF9D5C>Overclocked Turbines'
+    description: ['All generators produce <white>+25%</white> per level.']
+    icon: BLAZE_POWDER
+    cost: 2
+    cost-growth: 2.2
+    max-level: 6
+    effects: ['production.generators ADD 0.25']
+  spec_heavy_frames:
+    branch: industrial
+    name: '<#FF9D5C>Heavy Frames'
+    description: ['Basic, Steam and Nuclear <white>x1.6</white> per level,', '<#FF8A8A>but generators cost 5% more per level.']
+    icon: ANVIL
+    cost: 4
+    cost-growth: 3
+    max-level: 3
+    effects: ['production.gen.basic MULT 1.6', 'production.gen.steam MULT 1.6', 'production.gen.nuclear MULT 1.6', 'cost.generators MULT 1.05']
+    requires: ['spec_turbines:1']
+  spec_chain_reaction:
+    branch: industrial
+    name: '<#FF9D5C>Chain Reaction'
+    description: ['Each generator gets <white>+2%</white> per level for every', '10 of the generator below it.']
+    icon: TNT
+    cost: 8
+    cost-growth: 3
+    max-level: 5
+    effects: ['spec.chain ADD 0.02']
+    requires: ['spec_turbines:2']
+  spec_capacity:
+    branch: industrial
+    name: '<#FF9D5C>Expanded Capacity'
+    description: ['Every 25-owned milestone multiplies by', '<white>+0.2</white> more per level (x2 → x2.2).']
+    icon: CHEST
+    cost: 15
+    cost-growth: 4
+    max-level: 4
+    effects: ['spec.milestone ADD 0.2']
+    requires: ['spec_chain_reaction:2']
+  spec_megafactory:
+    branch: industrial
+    name: '<#FFB37A>Megafactory'
+    description: ['<#7A8499>Capstone.', 'All production <white>x1.5</white>.']
+    icon: BEACON
+    cost: 120
+    max-level: 1
+    effects: ['production.global MULT 1.5']
+    requires: ['spec_capacity:2', 'spec_heavy_frames:2']
+  # ------------------------------------------------------------ efficiency
+  spec_lean:
+    branch: efficiency
+    name: '<#5CFF9D>Lean Manufacturing'
+    description: ['Generators cost <white>8%</white> less per level.']
+    icon: SHEARS
+    cost: 2
+    cost-growth: 2.2
+    max-level: 6
+    effects: ['cost.generators MULT 0.92']
+  spec_contracts:
+    branch: efficiency
+    name: '<#5CFF9D>Smart Contracts'
+    description: ['Cash upgrades cost <white>15%</white> less per level.']
+    icon: WRITABLE_BOOK
+    cost: 4
+    cost-growth: 2.5
+    max-level: 4
+    effects: ['cost.upgrades MULT 0.85']
+    requires: ['spec_lean:1']
+  spec_recycling:
+    branch: efficiency
+    name: '<#5CFF9D>Recycling'
+    description: ['<white>4%</white> of every generator purchase', 'is refunded as cash, per level.']
+    icon: HOPPER
+    cost: 8
+    cost-growth: 3
+    max-level: 5
+    effects: ['spec.refund ADD 0.04']
+    requires: ['spec_lean:2']
+  spec_bulk_deals:
+    branch: efficiency
+    name: '<#5CFF9D>Bulk Deals'
+    description: ['Buying 10+ generators at once costs', '<white>8%</white> less per level (max 40%).']
+    icon: BUNDLE
+    cost: 12
+    cost-growth: 3.5
+    max-level: 4
+    effects: ['spec.bulk_discount ADD 0.08']
+    requires: ['spec_recycling:2']
+  spec_perfect_efficiency:
+    branch: efficiency
+    name: '<#8AFFB8>Perfect Efficiency'
+    description: ['<#7A8499>Capstone.', 'Generators and cash upgrades cost <white>25%</white> less,', 'Research Points <white>+50%</white>.']
+    icon: NETHER_STAR
+    cost: 120
+    max-level: 1
+    effects: ['cost.generators MULT 0.75', 'cost.upgrades MULT 0.75', 'research.speed ADD 0.5']
+    requires: ['spec_bulk_deals:2', 'spec_contracts:2']
+  # ------------------------------------------------------------ automation
+  spec_collector:
+    branch: automation
+    name: '<#7FD4FF>Field Collector'
+    description: ['Unlocks <white>Auto Collect</white> right away.']
+    icon: HOPPER_MINECART
+    cost: 2
+    max-level: 1
+    effects: ['unlock.auto_collect FLAG']
+  spec_buyer:
+    branch: automation
+    name: '<#7FD4FF>Purchasing Drone'
+    description: ['Unlocks <white>Auto Buy</white> for generators.']
+    icon: DISPENSER
+    cost: 5
+    max-level: 1
+    effects: ['unlock.auto_buy FLAG']
+    requires: ['spec_collector']
+  spec_optimized_lines:
+    branch: automation
+    name: '<#7FD4FF>Optimized Lines'
+    description: ['Production <white>+15%</white> per level', 'once Auto Buy is unlocked.']
+    icon: REPEATER
+    cost: 6
+    cost-growth: 2.6
+    max-level: 5
+    effects: ['spec.automated ADD 0.15']
+    requires: ['spec_buyer']
+  spec_upgrader:
+    branch: automation
+    name: '<#7FD4FF>Upgrade Daemon'
+    description: ['Unlocks <white>Auto Upgrade</white>,', 'automation runs <white>+30%</white> faster per level.']
+    icon: COMPARATOR
+    cost: 12
+    cost-growth: 3
+    max-level: 3
+    effects: ['unlock.auto_upgrade FLAG', 'automation.speed ADD 0.3']
+    requires: ['spec_optimized_lines:2']
+  spec_autonomous:
+    branch: automation
+    name: '<#A8E4FF>Autonomous Empire'
+    description: ['<#7A8499>Capstone.', 'Unlocks <white>Auto Prestige</white> and <white>Smart Buy</white>,', 'production <white>x1.5</white>.']
+    icon: CONDUIT
+    cost: 100
+    max-level: 1
+    effects: ['unlock.auto_prestige FLAG', 'unlock.smart_buy FLAG', 'production.global MULT 1.5']
+    requires: ['spec_upgrader:2']

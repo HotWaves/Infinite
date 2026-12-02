@@ -9,36 +9,50 @@
 # ============================================================
 layers:
   prestige:
+    description: ['Trade your run for Energy Cores.', 'Cores boost production and buy permanent upgrades.']
+    shop: prestige_shop
+    shop-name: 'Energy Shop'
+    unlocks: ['Generator Specializations', 'Research Lab', 'Production Network (2nd Prestige)']
     name: 'Prestige'
     color: '<#4FD8FF>'
     icon: BEACON
     currency: ENERGY_CORES
     metric: earnings_since_ascension
     claimed-counter: cores_claimed
-    gain-counters: [cores_since_singularity, cores_total]
+    gain-counters: [cores_since_singularity, cores_total, cores_since_ascension]
     coefficient: 1
-    divisor: 1e10
-    exponent: 0.5
+    divisor: 1.5e7
+    exponent: 0.45
     minimum-reward: 1
-    unlock: 'lifetime >= 1e10'
+    unlock: 'lifetime >= 1.5e7'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
-    keeps: ['Energy Cores and the Energy Shop', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
+    keeps: ['Energy Cores, Specializations and the Energy Shop', 'Production Network resources and upgrades', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
   ascension:
+    description: ['Fold all your Energy Cores into Quantum Shards.', 'A new chapter: experiments with strange rules.']
+    requires-layers: [prestige]
+    shop: quantum
+    shop-name: 'Quantum'
+    unlocks: ['Quantum Laboratory and Experiments', 'Quantum upgrades', 'Lab Research and Discoveries']
     name: 'Ascension'
     color: '<#FF6BE6>'
     icon: AMETHYST_CLUSTER
     currency: QUANTUM_SHARDS
-    metric: cores_since_singularity
+    metric: cores_since_ascension
     claimed-counter: shards_claimed
     gain-counters: [shards_total]
     coefficient: 1
-    divisor: 1000
-    exponent: 0.5
+    divisor: 10
+    exponent: 0.2
     minimum-reward: 1
-    unlock: 'prestige_count >= 5 & cores_since_singularity >= 1000'
-    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed']
-    keeps: ['Quantum Shards and Quantum upgrades', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
+    unlock: 'cores_since_ascension >= 10'
+    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'counter:cores_since_ascension', 'counter:shards_claimed', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network']
+    keeps: ['Quantum Shards and Quantum upgrades', 'Your Specialization focus (upgrades reset)', 'Quantum Laboratory: Particles, discoveries and Lab Research', 'Research and Research Points', 'Achievements and statistics', 'Singularity progress']
   singularity:
+    description: ['Collapse everything into Cosmic Essence.', 'Production goes dimensional.']
+    requires-layers: [ascension]
+    shop: reality
+    shop-name: 'Reality'
+    unlocks: ['Cosmic generators and Dark Matter', 'Dimensional Production', 'Reality upgrades and Dimensional Research']
     name: 'Singularity'
     color: '<#FFD45C>'
     icon: DRAGON_EGG
@@ -47,124 +61,133 @@ layers:
     claimed-counter: essence_claimed
     gain-counters: [essence_total]
     coefficient: 1
-    divisor: 50
+    divisor: 10
     exponent: 0.5
     minimum-reward: 1
-    unlock: 'ascension_count >= 3 & shards_total >= 50'
-    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'tree:research', 'currency:RESEARCH_POINTS']
-    keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Reality upgrades', 'Achievements and statistics']
+    unlock: 'ascension_count >= 2 & shards_total >= 10'
+    resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock, 'tree:prestige_shop', 'currency:ENERGY_CORES', 'counter:earnings_since_ascension', 'counter:cores_claimed', 'tree:quantum', 'currency:QUANTUM_SHARDS', 'counter:shards_claimed', 'counter:cores_since_singularity', 'counter:cores_since_ascension', 'tree:research', 'currency:RESEARCH_POINTS', 'tree:specialization', 'currency:ORE', 'currency:CRYSTAL', 'currency:ALLOY', 'currency:COMPONENTS', 'currency:ENERGY_CELLS', 'tree:network', 'tree:lab', 'currency:QUANTUM_PARTICLES']
+    keeps: ['Cosmic Essence, Cosmic Generators and Dark Matter', 'Dimensional Production (Cosmic Energy, Exotic Matter, Dim. Research)', 'Reality upgrades', 'Achievements and statistics']
 
 # ============================================================
 #  Energy Shop — permanent upgrades bought with Energy Cores.
 #  Remember: unspent cores give +core-bonus-percent production each!
 # ============================================================
 energy-shop:
-  core_power:
-    name: '<#4FD8FF>Core Power'
-    description: ['Each unspent Energy Core gives', '<white>+0.5%</white> more production per level.']
-    icon: BEACON
-    cost: 5
-    cost-growth: 1.6
-    max-level: 25
-    effects: ['prestige.core_bonus ADD 0.5']
+  # Every level here is a BIG permanent boost: one Prestige should feel like a huge jump.
+  # Costs grow ~3x per level, so you can never max the shop in one go.
   generator_knowledge:
-    name: '<#7CFF6B>Generator Knowledge'
-    description: ['All generators produce <white>x2</white> per level.']
+    name: '<#7FE8B6>Generator Knowledge'
+    description: ['All generators produce <white>x1.5</white> per level.', '<#7A8499>The best first purchase.']
     icon: ENCHANTED_BOOK
-    cost: 3
-    cost-growth: 2.2
-    max-level: 20
-    effects: ['production.generators MULT 2']
+    cost: 2
+    cost-growth: 4
+    max-level: 10
+    effects: ['production.generators MULT 1.5']
+  production_efficiency:
+    name: '<#7FE8B6>Production Efficiency'
+    description: ['All production <white>x1.25</white> per level.']
+    icon: GOLDEN_APPLE
+    cost: 5
+    cost-growth: 4.5
+    max-level: 8
+    effects: ['production.global MULT 1.25']
+  core_power:
+    name: '<#7FD4FF>Core Power'
+    description: ['Each unspent Energy Core gives', '<white>+2%</white> more production per level.']
+    icon: BEACON
+    cost: 10
+    cost-growth: 4
+    max-level: 5
+    effects: ['prestige.core_bonus ADD 2']
   better_technology:
-    name: '<#FFD45C>Better Technology'
+    name: '<#FFD98A>Better Technology'
     description: ['Generators cost <white>10%</white> less per level.']
     icon: NETHERITE_INGOT
-    cost: 10
-    cost-growth: 2.5
-    max-level: 10
-    effects: ['cost.generators MULT 0.9']
-  offline_systems:
-    name: '<#B98CFF>Offline Systems'
-    description: ['Offline cap <white>+2h</white> and offline', 'efficiency <white>+10%</white> per level.']
-    icon: RECOVERY_COMPASS
     cost: 8
-    cost-growth: 2
-    max-level: 8
-    effects: ['offline.hours ADD 2', 'offline.efficiency ADD 0.1']
-  production_efficiency:
-    name: '<#5CFF9D>Production Efficiency'
-    description: ['All production <white>+50%</white> per level.', '<dark_gray>Nonlinear cost.']
-    icon: GOLDEN_APPLE
-    cost: 2
-    cost-growth: 2
-    cost-mode: POLYNOMIAL
-    max-level: 0
-    effects: ['production.global ADD 0.5']
+    cost-growth: 4
+    max-level: 6
+    effects: ['cost.generators MULT 0.9']
   head_start:
-    name: '<#9FE7FF>Logistics Memory'
-    description: ['Keep <white>Bulk Logistics</white>-style unlocks:', 'Buy 100 and Buy MAX are always available.']
+    name: '<#8FD8FF>Logistics Memory'
+    description: ['Buy x100 and Buy MAX are', '<white>always</white> available, every run.']
     icon: WRITABLE_BOOK
-    cost: 15
+    cost: 3
     max-level: 1
     effects: ['unlock.bulk_100 FLAG', 'unlock.bulk_max FLAG']
-  smart_procurement:
-    name: '<#4FD8FF>Smart Procurement'
-    description: ['Unlocks <white>Smart Purchasing</white>:', 'Auto Buy picks the best value generator.']
-    icon: OBSERVER
-    cost: 50
-    max-level: 1
-    effects: ['unlock.smart_buy FLAG']
+  offline_systems:
+    name: '<#C7A8FF>Offline Systems'
+    description: ['Offline cap <white>+4h</white> and offline', 'efficiency <white>+15%</white> per level.']
+    icon: RECOVERY_COMPASS
+    cost: 10
+    cost-growth: 4
+    max-level: 4
+    effects: ['offline.hours ADD 4', 'offline.efficiency ADD 0.15']
   overclock_core:
-    name: '<#FF5C5C>Overclock Core'
-    description: ['Unlocks the <white>Overclock</white> ability:', 'a temporary production surge.']
+    name: '<#FFAA8A>Overclock Core'
+    description: ['Unlocks <white>Overclock</white>: x3 production', 'for 60s at the Reactor.']
     icon: FIRE_CHARGE
-    cost: 25
+    cost: 15
     max-level: 1
     effects: ['unlock.overclock FLAG']
   overclock_tuning:
-    name: '<#FF5C5C>Overclock Tuning'
-    description: ['Overclock power <white>+1x</white> and', 'duration <white>+15s</white> per level.']
+    name: '<#FFAA8A>Overclock Tuning'
+    description: ['Overclock power <white>+2x</white> and', 'duration <white>+20s</white> per level.']
     icon: BLAZE_ROD
-    cost: 40
-    cost-growth: 3
-    max-level: 5
-    effects: ['overclock.power ADD 1', 'overclock.duration ADD 15']
+    cost: 30
+    cost-growth: 4
+    max-level: 4
+    effects: ['overclock.power ADD 2', 'overclock.duration ADD 20']
     requires: ['overclock_core']
+  smart_procurement:
+    name: '<#7FD4FF>Smart Procurement'
+    description: ['Auto Buy picks the best', 'value generator for you.']
+    icon: OBSERVER
+    cost: 100
+    max-level: 1
+    effects: ['unlock.smart_buy FLAG']
 
 # ============================================================
 #  Quantum upgrades — bought with Quantum Shards. They add NEW mechanics:
 #  synergy chains, momentum, generator retention, prestige echo, tree keeping.
 # ============================================================
 quantum-upgrades:
+  quantum_engine:
+    name: '<#FF9EE6>Quantum Engine'
+    description: ['All production <white>x2</white> per level.', '<#7A8499>Ascending is always worth it.']
+    icon: NETHER_STAR
+    cost: 1
+    cost-growth: 6
+    max-level: 5
+    effects: ['production.global MULT 2']
   generator_synergy:
     name: '<#FF6BE6>Generator Synergy'
-    description: ['Every 10 of a generator boosts the', '<white>next tier</white> by <white>+5%</white> per level.']
+    description: ['Every 10 of a generator boosts the', '<white>next tier</white> by <white>+15%</white> per level.']
     icon: LEAD
     cost: 1
-    cost-growth: 2
+    cost-growth: 3
     max-level: 10
-    effects: ['quantum.synergy ADD 0.05']
+    effects: ['quantum.synergy ADD 0.15']
   momentum:
     name: '<#FF6BE6>Temporal Momentum'
     description: ['Production grows the longer a run lasts:', '<white>x(1 + 0.5·lvl·log10(1+minutes))</white>']
     icon: CLOCK
     cost: 2
-    cost-growth: 2.5
+    cost-growth: 3.5
     max-level: 8
     effects: ['quantum.momentum ADD 0.5']
   retention_field:
     name: '<#FF6BE6>Retention Field'
-    description: ['Keep <white>10%</white> of your generators', 'per level when you Prestige.']
+    description: ['Keep <white>20%</white> of your generators', 'per level when you Prestige.']
     icon: STRUCTURE_VOID
-    cost: 3
-    cost-growth: 3
-    max-level: 5
-    effects: ['retain.generators ADD 0.1']
+    cost: 6
+    cost-growth: 4
+    max-level: 4
+    effects: ['retain.generators ADD 0.2']
   quantum_memory:
     name: '<#FF6BE6>Quantum Memory'
     description: ['Cash upgrades are <white>kept</white> on Prestige.']
     icon: KNOWLEDGE_BOOK
-    cost: 10
+    cost: 30
     max-level: 1
     effects: ['keep.tree.upgrades FLAG']
     requires: ['retention_field:2']
@@ -173,22 +196,22 @@ quantum-upgrades:
     description: ['Every minute, automatically claim <white>2%</white>', 'of your pending Energy Cores per level', '<dark_gray>without resetting.']
     icon: SCULK_SHRIEKER
     cost: 5
-    cost-growth: 2.5
+    cost-growth: 4
     max-level: 5
     effects: ['quantum.echo ADD 0.02']
   core_resonance:
     name: '<#FF6BE6>Core Resonance'
     description: ['Energy Core gain <white>x1.5</white> per level.']
     icon: CONDUIT
-    cost: 2
-    cost-growth: 3
+    cost: 3
+    cost-growth: 5
     max-level: 10
     effects: ['gain.prestige MULT 1.5']
   shard_shop_keeper:
     name: '<#FF6BE6>Energy Archive'
     description: ['The Energy Shop is <white>kept</white> on Ascension.']
     icon: ENDER_CHEST
-    cost: 25
+    cost: 80
     max-level: 1
     effects: ['keep.tree.prestige_shop FLAG']
     requires: ['quantum_memory']
@@ -244,10 +267,10 @@ reality-upgrades:
     max-level: 10
     effects: ['gain.ascension MULT 2']
   infinite_output:
-    name: '<#FFD45C>Infinite Output'
-    description: ['All production <white>x10</white> per level.']
+    name: '<#FFD98A>Reality Output'
+    description: ['All production <white>x4</white> per level.']
     icon: NETHER_STAR
     cost: 1
     cost-growth: 4
-    max-level: 0
-    effects: ['production.global MULT 10']
+    max-level: 5
+    effects: ['production.global MULT 4']

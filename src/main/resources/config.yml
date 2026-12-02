@@ -26,6 +26,8 @@ game:
   storage-seconds: 120
   # Each UNSPENT Energy Core boosts all production by this percent.
   core-bonus-percent: 2
+  # Diminishing returns on that bonus: bonus = percent * cores^exponent (1 = linear).
+  core-bonus-exponent: 0.5
   max-owned-per-generator: 1000000
   # Minimum milliseconds between two purchase actions from one player (anti double-click / macro).
   action-cooldown-ms: 75
@@ -63,6 +65,7 @@ hud:
   update-ticks: 20
   title: '<gradient:#4FD8FF:#B98CFF><bold>INFINITE</bold></gradient>'
   # Placeholders: <cash> <income> <stored> <storage> <generators> <cores> <shards> <essence> <rp> <layer> <title> <event>
+  #               <cells> <particles> <exotic> <focus>   (lines about systems not reached yet are hidden)
   lines:
     - '<dark_gray>――――――――――――――'
     - '<gray>Cash <#5CFF9D><cash>'
@@ -71,10 +74,12 @@ hud:
     - '<gray>Generators <white><generators>'
     - ' '
     - '<gray>Energy Cores <#4FD8FF><cores>'
+    - '<gray>Energy Cells <#FFE45C><cells>'
     - '<gray>Quantum Shards <#FF6BE6><shards>'
+    - '<gray>Particles <#C79CFF><particles>'
     - '<gray>Cosmic Essence <#FFD45C><essence>'
-    - ' '
-    - '<gray>Layer <layer>'
+    - '<gray>Exotic Matter <#9CFFE0><exotic>'
+    - '<gray>Focus <focus>'
     - '<event>'
     - '<dark_gray>――――――――――――――'
 
@@ -97,3 +102,7 @@ gui:
   error-sound: 'minecraft:block.note_block.bass'
   filler: BLACK_STAINED_GLASS_PANE
   accent: CYAN_STAINED_GLASS_PANE
+
+tutorial:
+  # Fine-tune the floating tutorial arrow if it doesn't point at its target (degrees, e.g. 180 or 90).
+  arrow-yaw-offset: 0

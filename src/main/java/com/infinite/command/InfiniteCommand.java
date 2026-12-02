@@ -26,7 +26,7 @@ import java.util.UUID;
 public final class InfiniteCommand implements BasicCommand {
     public static final String PERM_PLAY = "infinite.play";
     public static final String PERM_ADMIN = "infinite.admin";
-    private static final List<String> PLAYER_SUBS = List.of("hub", "collect", "overclock", "hud", "help");
+    private static final List<String> PLAYER_SUBS = List.of("hub", "menu", "generators", "upgrades", "prestige", "research", "stats", "automation", "achievements", "leaderboard", "collect", "overclock", "hud", "help", "tutorial");
     private static final List<String> ADMIN_SUBS = List.of("give", "set", "reload", "reset", "debug", "event", "selftest");
 
     private final Infinite plugin;
@@ -53,9 +53,17 @@ public final class InfiniteCommand implements BasicCommand {
         if (plugin.players().get(p) == null) { msg(p, "not-loaded"); return; }
         switch (sub) {
             case "hub", "spawn" -> { if (plugin.hub().enabled()) p.teleport(plugin.hub().spawn()); }
+            case "menu", "generators", "upgrades", "prestige", "research", "stats", "automation", "achievements", "leaderboard" -> {
+                if (plugin.hub().enabled()) plugin.hub().goTo(p, sub);
+            }
             case "collect" -> plugin.actions().collect(p);
             case "overclock" -> plugin.actions().overclock(p);
             case "hud" -> plugin.hud().toggle(p);
+            case "tutorial" -> {
+                String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "restart";
+                if (!plugin.hub().enabled()) return;
+                if (op.equals("skip")) plugin.hub().tutorial().skip(p); else plugin.hub().tutorial().restart(p);
+            }
             default -> plugin.engine().content().messages.list("help").forEach(l -> p.sendMessage(Text.mm(l)));
         }
     }
@@ -207,6 +215,7 @@ public final class InfiniteCommand implements BasicCommand {
             if (admin) l.add("admin");
             return filter(l, args.length == 0 ? "" : args[0]);
         }
+        if (args.length == 2 && args[0].equalsIgnoreCase("tutorial")) return filter(List.of("restart", "skip"), args[1]);
         if (!args[0].equalsIgnoreCase("admin") || !admin) return List.of();
         if (args.length == 2) return filter(ADMIN_SUBS, args[1]);
         String sub = args[1].toLowerCase(Locale.ROOT);

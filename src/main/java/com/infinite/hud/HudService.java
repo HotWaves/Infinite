@@ -38,6 +38,7 @@ public final class HudService {
         final Scoreboard scoreboard;
         final Objective objective;
         final Component[] last;
+        String visibleKey = "";
 
         Board(Scoreboard sb, Objective o, int n) {
             scoreboard = sb;
@@ -89,21 +90,77 @@ public final class HudService {
         if (now) create(p); else remove(p.getUniqueId(), p);
     }
 
+    /**
+     * Lines that show a currency or layer the player hasn't reached yet are hidden, and blank spacer lines
+     * collapse so the sidebar never has empty gaps.
+     */
     public void update(Player p, boolean force) {
         Board b = boards.get(p.getUniqueId());
         PlayerSession s = plugin.players().get(p);
         if (b == null || s == null) return;
         TagResolver r = placeholders(s);
         int n = lines.size();
+        boolean[] show = new boolean[n];
+        Component[] rendered = new Component[n];
+        boolean lastBlank = true;
         for (int i = 0; i < n; i++) {
             String raw = lines.get(i);
+            if (!reached(s, raw)) continue;
             Component c = Text.mm(raw, r);
-            if (!force && c.equals(b.last[i])) continue;
+            boolean blank = Text.strip(raw).isBlank() || net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c).isBlank();
+            if (blank && lastBlank) continue;
+            show[i] = true;
+            rendered[i] = c;
+            lastBlank = blank;
+        }
+        // drop a trailing blank line
+        for (int i = n - 1; i >= 0; i--) {
+            if (!show[i]) continue;
+            if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(rendered[i]).isBlank()) show[i] = false;
+            break;
+        }
+        StringBuilder key = new StringBuilder();
+        int visible = 0;
+        for (boolean v : show) { key.append(v ? '1' : '0'); if (v) visible++; }
+        boolean layoutChanged = !key.toString().equals(b.visibleKey);
+        b.visibleKey = key.toString();
+        int pos = 0;
+        for (int i = 0; i < n; i++) {
+            String entry = "l" + i;
+            if (!show[i]) {
+                if (layoutChanged) { b.scoreboard.resetScores(entry); b.last[i] = null; }
+                continue;
+            }
+            Component c = rendered[i];
+            var score = b.objective.getScore(entry);
+            if (layoutChanged || force) score.setScore(visible - pos);
+            pos++;
+            if (!force && !layoutChanged && c.equals(b.last[i])) continue;
             b.last[i] = c;
-            var score = b.objective.getScore("l" + i);
-            score.setScore(n - i);
             score.customName(c);
         }
+    }
+
+    /** A layer currency line is shown once that layer was reached (performed or currency held). */
+    private boolean currencyReached(PlayerSession s, Currency c) {
+        for (var l : plugin.engine().content().layers) if (l.currency() == c) return plugin.engine().layerReached(s, l);
+        return s.data.balance(c).signum() > 0;
+    }
+
+    /** False for a line about something the player hasn't unlocked yet. */
+    private boolean reached(PlayerSession s, String raw) {
+        PlayerData d = s.data;
+        if (raw.contains("<cores>")) return currencyReached(s, Currency.ENERGY_CORES);
+        if (raw.contains("<shards>")) return currencyReached(s, Currency.QUANTUM_SHARDS);
+        if (raw.contains("<essence>")) return currencyReached(s, Currency.COSMIC_ESSENCE);
+        if (raw.contains("<rp>")) return d.balance(Currency.RESEARCH_POINTS).signum() > 0;
+        var eng = plugin.engine();
+        if (raw.contains("<cells>")) return eng.network.unlocked(s);
+        if (raw.contains("<particles>")) return eng.lab.unlocked(s);
+        if (raw.contains("<exotic>")) return eng.network.dimensionsUnlocked(s);
+        if (raw.contains("<focus>")) return eng.specFocus(s) != null;
+        if (raw.contains("<layer>")) return plugin.engine().highestLayer(s) != null;
+        return true;
     }
 
     private TagResolver placeholders(PlayerSession s) {
@@ -115,7 +172,10 @@ public final class HudService {
         var e = plugin.engine();
         String event = e.eventMultiplier().compareTo(java.math.BigDecimal.ONE) > 0
                 ? "<gradient:#FFD45C:#FF6BE6>Event x" + NumberFormatter.format(e.eventMultiplier()) + "</gradient> <gray>" + NumberFormatter.duration(e.eventRemainingMs() / 1000)
-                : (e.now() < d.overclockUntil() ? "<#FF5C5C>Overclock <gray>" + NumberFormatter.duration((d.overclockUntil() - e.now()) / 1000) : " ");
+                : (e.now() < d.overclockUntil() ? "<#FF5C5C>Overclock <gray>" + NumberFormatter.duration((d.overclockUntil() - e.now()) / 1000)
+                : (e.lab.active(s) != null ? "<#C79CFF>◉ " + com.infinite.util.Text.strip(e.lab.active(s).name()) + " <white>" + Math.round(e.lab.progress(s, e.lab.active(s)) * 100) + "%" : " "));
+        String focusId = e.specFocus(s);
+        var fp = focusId == null ? null : e.content().specPaths.get(focusId);
         return TagResolver.resolver(
                 Placeholder.unparsed("cash", "$" + NumberFormatter.format(d.cash())),
                 Placeholder.unparsed("income", "$" + NumberFormatter.format(s.income())),
@@ -126,6 +186,10 @@ public final class HudService {
                 Placeholder.unparsed("shards", NumberFormatter.format(d.balance(Currency.QUANTUM_SHARDS))),
                 Placeholder.unparsed("essence", NumberFormatter.format(d.balance(Currency.COSMIC_ESSENCE))),
                 Placeholder.unparsed("rp", NumberFormatter.format(d.balance(Currency.RESEARCH_POINTS))),
+                Placeholder.unparsed("cells", NumberFormatter.format(d.balance(Currency.ENERGY_CELLS))),
+                Placeholder.unparsed("particles", NumberFormatter.format(d.balance(Currency.QUANTUM_PARTICLES))),
+                Placeholder.unparsed("exotic", NumberFormatter.format(d.balance(Currency.EXOTIC_MATTER))),
+                Placeholder.parsed("focus", fp == null ? "<gray>none" : fp.color() + fp.name()),
                 Placeholder.unparsed("title", d.title()),
                 Placeholder.parsed("layer", layer),
                 Placeholder.parsed("event", event));
