@@ -79,6 +79,8 @@ public final class HubService {
     private final Map<UUID, Set<Station>> stationsSeen = new HashMap<>();
     private final Set<String> building = new java.util.HashSet<>();
     private final BuildBar buildBar;
+    /** Separate platform for the Production Network and Dimensional Production. */
+    private ProductionDeck deck;
     /** Per player: specialization trim currently shown on each pad. */
     private final Map<UUID, String[]> focusState = new HashMap<>();
     private int leaderboardCategory;
@@ -123,10 +125,12 @@ public final class HubService {
             if (mat != null && mat.isBlock()) machineBlocks.add(mat);
         }
         if (machineBlocks.isEmpty()) machineBlocks = List.of(Material.COPPER_BLOCK);
-        for (int cx = -2; cx <= 1; cx++) for (int cz = -2; cz <= 1; cz++) world.getChunkAt(cx, cz).addPluginChunkTicket(plugin);
+        for (int cx = -2; cx <= 1; cx++) for (int cz = -2; cz <= 3; cz++) world.getChunkAt(cx, cz).addPluginChunkTicket(plugin);   // hub + Production Deck
         // clear stray displays from a previous crash (non-persistent entities normally never survive)
         for (Entity e : world.getEntities()) if (!(e instanceof Player)) e.remove();
         buildFloor();
+        deck = new ProductionDeck(plugin, world, FLOOR_Y);
+        deck.build();
         buildMachines();
         buildStations();
         buildTerminals();
@@ -140,6 +144,7 @@ public final class HubService {
 
     public void disable() {
         for (Player p : Bukkit.getOnlinePlayers()) removePlayer(p);
+        if (deck != null) deck.remove();
         terminals.forEach(Terminal::remove);
         terminals.clear();
         machines.forEach(MachineModel::remove);
@@ -367,7 +372,7 @@ public final class HubService {
         terminals.add(new Terminal(plugin, world, new Location(world, -7.5, FLOOR_Y + 1, 18.9), new Vector(0, 0, -1),
                 "<#FFD98A><bold>SPECIALIZATIONS", "Shape how your generators work", List.of("Pick ONE focus path: its", "upgrades are 50% stronger,", "the other paths cost double.", "", "Changing focus refunds 75%", "of the cores you spent."),
                 content.specializationTabs()).visibleWhen(plugin.engine()::specUnlocked));
-        terminals.add(new Terminal(plugin, world, new Location(world, 10.5, FLOOR_Y + 1, 18.9), new Vector(0, 0, -1),
+        terminals.add(new Terminal(plugin, world, deck.boardAnchor(), new Vector(1, 0, 0),
                 "<#FFB86B><bold>PRODUCTION", "Resources, refining and dimensions", List.of("Divert part of your cash into", "raw materials, refine them", "and build Energy Cells.", "", "After a Singularity, dimensional", "systems appear here too."),
                 content.productionTabs()).visibleWhen(s -> plugin.engine().network.unlocked(s) || plugin.engine().network.dimensionsUnlocked(s)
                         || s.data.counterLong("prestige_count") >= 1));
@@ -428,6 +433,7 @@ public final class HubService {
         for (int i = 0; i < machines.size(); i++) state.add(null);
         seen.put(p.getUniqueId(), state);
         for (Terminal t : terminals) t.addPlayer(p);
+        deck.addPlayer(p);
         if (tutorial != null) tutorial.join(p);
         update(p);
     }
@@ -461,6 +467,7 @@ public final class HubService {
         String[] focus = focusState.remove(p.getUniqueId());
         if (focus != null && p.isOnline()) for (int i = 0; i < machines.size() && i < focus.length; i++) machines.get(i).applyFocus(plugin, p, focus[i], null);
         for (Terminal t : terminals) t.removePlayer(p);
+        if (deck != null) deck.removePlayer(p);
     }
 
     /** Refreshes this player's machines, holograms and terminals (only changes are sent). */
@@ -530,6 +537,7 @@ public final class HubService {
         labCompletion(p, s);
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
+        deck.update(p);
     }
 
     // ================================================================== text
@@ -558,9 +566,9 @@ public final class HubService {
         s.data.setting("help.dimensions", "true");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<gradient:#FF9CF5:#9CFFE0><bold>DIMENSIONAL PRODUCTION"), Text.mm("<#C9D2E3>Production board · Dimensions tab")));
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<gradient:#FF9CF5:#9CFFE0><bold>DIMENSIONAL PRODUCTION"), Text.mm("<#C9D2E3>Production Deck · through the spawn arch")));
             for (String line : List.of(
-                    "<gradient:#FF9CF5:#9CFFE0><bold>✺ DIMENSIONAL PRODUCTION</bold></gradient> <#5A6072>— Production board (front wall)",
+                    "<gradient:#FF9CF5:#9CFFE0><bold>✺ DIMENSIONAL PRODUCTION</bold></gradient> <#5A6072>— Production Deck (cross the bridge behind spawn)",
                     "<#C9D2E3>Your cosmic generators make <#8A7BFF>Dark Matter</#8A7BFF>. The <#FF9CF5>Stellar Collider</#FF9CF5> burns it with Energy Cells",
                     "<#C9D2E3>into <#FF9CF5>Cosmic Energy</#FF9CF5>; the <#9CFFE0>Exotic Reactor</#9CFFE0> makes <#9CFFE0>Exotic Matter</#9CFFE0> but is <white>rate-limited</white>.",
                     "<#C9D2E3>Collider + Reactor running together = <white>synergy</white> (+50% speed each).",
@@ -597,10 +605,10 @@ public final class HubService {
         s.data.setting("help.network", "true");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFB86B><bold>PRODUCTION NETWORK"), Text.mm("<#C9D2E3>Production board · front wall")));
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFB86B><bold>PRODUCTION NETWORK"), Text.mm("<#C9D2E3>Production Deck · through the spawn arch")));
             for (String line : List.of(
-                    "<#FFB86B><bold>⚙ PRODUCTION NETWORK</bold> <#5A6072>— Production board (front wall, right of spawn)",
-                    "<#C9D2E3>1. Set a <#FFD98A>Diversion</#FFD98A>: part of your cash production becomes <#C8A27A>Raw Ore</#C8A27A> (Basic/Steam/Nuclear)",
+                    "<#FFB86B><bold>⚙ PRODUCTION NETWORK</bold> <#5A6072>— Production Deck: walk through the spawn arch and over the bridge",
+                    "<#C9D2E3>1. Use the <#FFD98A>Diversion console</#FFD98A>: part of your cash production becomes <#C8A27A>Raw Ore</#C8A27A> (Basic/Steam/Nuclear)",
                     "<#C9D2E3>   and <#7FE8FF>Crystal</#7FE8FF> (Plasma+). Less cash now, materials instead.",
                     "<#C9D2E3>2. <#B8C4D6>Smelter</#B8C4D6> → Alloy, <#FFB86B>Assembler</#FFB86B> → Components, <#FFE45C>Cell Fabricator</#FFE45C> → Energy Cells.",
                     "<#C9D2E3>3. <#FFE45C>Energy Cells ▮</#FFE45C> boost ALL production while you hold them.",
@@ -843,11 +851,11 @@ public final class HubService {
         UpgradeDef spec = bestPermanent(s, GameEngine.SPEC_TREE, 0);
         if (spec != null) return new Tip("specialize: " + Text.strip(spec.name()) + " (Specializations board)", "terminal:4", "Buy " + Text.strip(spec.name()), spec.id());
         if (e.network.unlocked(s) && e.network.divert(s) <= 0)
-            return new Tip("set a Diversion on the Production board", "terminal:5", "Start the Production Network", null);
+            return new Tip("set a Diversion on the Production Deck", "terminal:5", "Start the Production Network", null);
         UpgradeDef netUp = bestPermanent(s, "network", 0);
-        if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Production board)", "terminal:5", "Buy " + Text.strip(netUp.name()), netUp.id());
+        if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Production Deck)", "terminal:5", "Buy " + Text.strip(netUp.name()), netUp.id());
         UpgradeDef dimUp = bestPermanent(s, "dimension", 0);
-        if (dimUp != null) return new Tip("dimensional research: " + Text.strip(dimUp.name()) + " (Production board)", "terminal:5", "Buy " + Text.strip(dimUp.name()), dimUp.id());
+        if (dimUp != null) return new Tip("dimensional research: " + Text.strip(dimUp.name()) + " (Production Deck)", "terminal:5", "Buy " + Text.strip(dimUp.name()), dimUp.id());
         UpgradeDef labUp = bestPermanent(s, "lab", 0);
         if (labUp != null) return new Tip("lab research: " + Text.strip(labUp.name()) + " (Research Lab)", "terminal:1", "Buy " + Text.strip(labUp.name()), labUp.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
@@ -1346,6 +1354,7 @@ public final class HubService {
 
     /** Called every 40 ticks: advances all spinning parts (clients interpolate smoothly). */
     public void animate() {
+        if (deck != null) deck.animate();
         for (Display d : spinners) Holo.spin(d, 60);
         for (Display d : counterSpinners) Holo.spin(d, -45);
         machines.forEach(MachineModel::animate);
@@ -1356,6 +1365,7 @@ public final class HubService {
     /** Returns true if the entity belongs to the hub (the click is then consumed). */
     public boolean click(Player p, Entity target, boolean left) {
         if (!enabled()) return false;
+        if (deck.click(p, target, left)) return true;
         for (Terminal t : terminals) {
             if (t.click(p, target, left)) { update(p); return true; }
         }
@@ -1411,6 +1421,7 @@ public final class HubService {
     public boolean isHubEntity(Entity e) {
         if (genHitboxes.containsKey(e.getUniqueId()) || stationHitboxes.containsKey(e.getUniqueId()) || shared.contains(e)) return true;
         for (Terminal t : terminals) if (t.owns(e)) return true;
+        if (deck != null && deck.owns(e)) return true;
         return false;
     }
 }
