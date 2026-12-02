@@ -492,8 +492,10 @@ public final class HubService {
                 else seenSt.remove(st);
             }
             TextDisplay label = map.get("st:" + st.name());
-            Holo.set(label, open ? stationText(p, s, st) : "");
-            if (label != null) label.setBackgroundColor(open ? org.bukkit.Color.fromARGB(150, 8, 10, 18) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
+            // the altar is the next big goal, so while locked it still shows where it will be and how close you are
+            String lockedText = !open && st == Station.ALTAR ? lockedAltarText(s) : "";
+            Holo.set(label, open ? stationText(p, s, st) : lockedText);
+            if (label != null) label.setBackgroundColor(open || !lockedText.isEmpty() ? org.bukkit.Color.fromARGB(150, 8, 10, 18) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
         }
         Holo.set(map.get("board"), boardText(p, s));
         updateGoalBar(p, s);
@@ -501,6 +503,13 @@ public final class HubService {
     }
 
     // ================================================================== text
+
+    private String lockedAltarText(PlayerSession s) {
+        LayerDef l = plugin.engine().content().layers.getFirst();
+        double f = plugin.engine().progress(s, l.unlock());
+        return "<#5A6072>🔒 " + l.color() + "<bold>" + l.name().toUpperCase() + " ALTAR</bold>\n<#8C93A8>Unlocks at " + String.join(", ", l.unlock().describe())
+                + "\n" + Holo.bar(f, 18) + " <white>" + Math.round(f * 100) + "%\n<#5A6072>Prestige here to unlock Research";
+    }
 
     private String generatorText(PlayerSession s, GeneratorDef g, boolean unlocked) {
         GameEngine e = plugin.engine();

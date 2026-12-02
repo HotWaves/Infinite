@@ -195,6 +195,19 @@ public final class GameEngine {
     // ============================================================================ metrics
 
     /** Resolves a requirement key against the player's progression. Unknown keys fall back to counters. */
+    /** 0..1 progress toward a requirement (the least-complete ">=" condition; others count as met or not). */
+    public double progress(PlayerSession s, com.infinite.model.Requirement r) {
+        if (r.isEmpty() || r.test(k -> metric(s, k))) return 1;
+        double worst = 1;
+        for (var c : r.conditions()) {
+            BigDecimal have = metric(s, c.key());
+            if (c.test(have)) continue;
+            double f = c.op().startsWith(">") && c.value().signum() > 0 ? Math.min(1, have.doubleValue() / c.value().doubleValue()) : 0;
+            worst = Math.min(worst, Double.isFinite(f) ? f : 0);
+        }
+        return worst;
+    }
+
     public BigDecimal metric(PlayerSession s, String key) {
         PlayerData d = s.data;
         GameContent c = content;

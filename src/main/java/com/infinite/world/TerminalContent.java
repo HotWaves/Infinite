@@ -229,9 +229,22 @@ public final class TerminalContent {
 
     public List<Tab> researchTabs() {
         List<Tab> tabs = new ArrayList<>();
-        tabs.add(new Tab("Locked", s -> !rpUnlocked(s), (p, s) -> List.of(
-                Row.info(BAD + "🔒 Research is locked"),
-                Row.info(LABEL + String.join(", ", e().content().researchPoints.unlock().describe())))));
+        tabs.add(new Tab("Locked", s -> !rpUnlocked(s), (p, s) -> {
+            LayerDef first = e().content().layers.getFirst();
+            boolean altarOpen = e().layerUnlocked(s, first);
+            double f = e().progress(s, first.unlock());
+            List<Row> rows = new ArrayList<>();
+            rows.add(Row.info(BAD + "🔒 Research unlocks after your first " + first.name()));
+            if (!altarOpen) {
+                rows.add(Row.info(LABEL + "The " + first.name() + " Altar (centre of the hub) opens at"));
+                rows.add(Row.info("<white>" + String.join(", ", first.unlock().describe())));
+                rows.add(Row.info(Holo.bar(f, 18) + " <white>" + Math.round(f * 100) + "%"));
+            } else {
+                rows.add(Row.info(GOOD + "The " + first.name() + " Altar is open!"));
+                rows.add(Row.info(LABEL + "Click it in the centre of the hub."));
+            }
+            return rows;
+        }));
         for (var b : e().content().researchBranches.values()) {
             tabs.add(new Tab(b.name(), this::rpUnlocked, (p, s) -> {
                 List<Row> rows = new ArrayList<>();
