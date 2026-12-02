@@ -19,7 +19,7 @@ layers:
     coefficient: 1
     divisor: 1e9
     exponent: 0.35
-    minimum-reward: 1
+    minimum-reward: 2
     unlock: 'lifetime >= 1e10'
     resets: [cash, uncollected, generators, 'tree:upgrades', run, overclock]
     keeps: ['Energy Cores and the Energy Shop', 'Research and Research Points', 'Achievements and statistics', 'Ascension and Singularity progress']
@@ -63,36 +63,36 @@ energy-shop:
   # Costs grow ~3x per level, so you can never max the shop in one go.
   generator_knowledge:
     name: '<#7FE8B6>Generator Knowledge'
-    description: ['All generators produce <white>x3</white> per level.', '<#7A8499>The best first purchase.']
+    description: ['All generators produce <white>x2</white> per level.', '<#7A8499>The best first purchase.']
     icon: ENCHANTED_BOOK
     cost: 1
     cost-growth: 3
     max-level: 10
-    effects: ['production.generators MULT 3']
+    effects: ['production.generators MULT 2']
   production_efficiency:
     name: '<#7FE8B6>Production Efficiency'
-    description: ['All production <white>x2</white> per level.']
+    description: ['All production <white>x1.5</white> per level.']
     icon: GOLDEN_APPLE
     cost: 3
     cost-growth: 3.5
     max-level: 8
-    effects: ['production.global MULT 2']
+    effects: ['production.global MULT 1.5']
   core_power:
     name: '<#7FD4FF>Core Power'
-    description: ['Each unspent Energy Core gives', '<white>+5%</white> more production per level.']
+    description: ['Each unspent Energy Core gives', '<white>+2%</white> more production per level.']
     icon: BEACON
     cost: 5
     cost-growth: 3
-    max-level: 6
-    effects: ['prestige.core_bonus ADD 5']
+    max-level: 5
+    effects: ['prestige.core_bonus ADD 2']
   better_technology:
     name: '<#FFD98A>Better Technology'
-    description: ['Generators cost <white>20%</white> less per level.']
+    description: ['Generators cost <white>10%</white> less per level.']
     icon: NETHERITE_INGOT
     cost: 4
     cost-growth: 3
     max-level: 6
-    effects: ['cost.generators MULT 0.8']
+    effects: ['cost.generators MULT 0.9']
   head_start:
     name: '<#8FD8FF>Logistics Memory'
     description: ['Buy x100 and Buy MAX are', '<white>always</white> available, every run.']
@@ -139,12 +139,12 @@ energy-shop:
 quantum-upgrades:
   quantum_engine:
     name: '<#FF9EE6>Quantum Engine'
-    description: ['All production <white>x10</white> per level.', '<#7A8499>Ascending is always worth it.']
+    description: ['All production <white>x3</white> per level.', '<#7A8499>Ascending is always worth it.']
     icon: NETHER_STAR
     cost: 1
     cost-growth: 4
-    max-level: 6
-    effects: ['production.global MULT 10']
+    max-level: 5
+    effects: ['production.global MULT 3']
   generator_synergy:
     name: '<#FF6BE6>Generator Synergy'
     description: ['Every 10 of a generator boosts the', '<white>next tier</white> by <white>+15%</white> per level.']
@@ -254,9 +254,9 @@ reality-upgrades:
     effects: ['gain.ascension MULT 2']
   infinite_output:
     name: '<#FFD98A>Reality Output'
-    description: ['All production <white>x10</white> per level.']
+    description: ['All production <white>x4</white> per level.']
     icon: NETHER_STAR
     cost: 1
     cost-growth: 4
     max-level: 5
-    effects: ['production.global MULT 10']
+    effects: ['production.global MULT 4']

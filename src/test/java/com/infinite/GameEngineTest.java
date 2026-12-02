@@ -128,8 +128,8 @@ class GameEngineTest {
         // second prestige immediately: nothing to claim — no double reward
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "prestige").status());
         assertEquals(0, new BigDecimal("56").compareTo(f.data.balance(Currency.ENERGY_CORES)));
-        // unspent cores boost production by 10% each: 1 basic * 1.5 (research) * (1 + 56*0.10) = 9.9
-        assertEquals(0, new BigDecimal("9.9").compareTo(f.session.income()));
+        // unspent cores boost production by 5% each: 1 basic * 1.5 (research) * (1 + 56*0.05) = 5.7
+        assertEquals(0, new BigDecimal("5.7").compareTo(f.session.income()));
         // more lifetime → only the difference is paid
         f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → (4e5)^0.35 = 91.4 → +35
         assertEquals(0, new BigDecimal("35").compareTo(f.engine.performReset(f.session, "prestige").reward()));
