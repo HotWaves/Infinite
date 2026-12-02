@@ -68,6 +68,11 @@ public final class HubService {
     private final Map<UUID, List<Set<MachineModel.Part>>> seen = new HashMap<>();
     private final Map<UUID, net.kyori.adventure.bossbar.BossBar> goalBars = new HashMap<>();
     private Tutorial tutorial;
+    /** While building a lockable station, its parts are hidden by default and recorded here. */
+    private Station decoStation;
+    private final Map<Station, List<Display>> stationParts = new java.util.EnumMap<>(Station.class);
+    private final Map<UUID, Set<Station>> stationsSeen = new HashMap<>();
+    private final Set<String> building = new java.util.HashSet<>();
     private int leaderboardCategory;
     private int lbCountdown;
     private int lbPeriod = 60;
@@ -148,6 +153,20 @@ public final class HubService {
         int z = row == 0 ? -4 : -12;
         int y = row == 0 ? FLOOR_Y + 1 : FLOOR_Y + 4;
         return new Location(world, PAD_X[col] + 0.5, y, z + 0.5);
+    }
+
+    private boolean stationUnlocked(PlayerSession s, Station st) {
+        GameEngine e = plugin.engine();
+        return switch (st) {
+            case COLLECTOR -> true;
+            case ALTAR -> e.layerUnlocked(s, e.content().layers.getFirst());
+            case REACTOR -> s.stats().has("unlock.overclock");
+        };
+    }
+
+    private boolean tutorialAt(PlayerSession s, int minStep) {
+        if (tutorial == null || !tutorial.active(s)) return true;
+        return tutorial.stepIndex(s) >= minStep;
     }
 
     private Location tutorialTarget(String t) {
@@ -266,9 +285,10 @@ public final class HubService {
     }
 
     private BlockDisplay deco(Location c, Material m, float sx, float sy, float sz, float ox, float y, float oz, float tilt, boolean glow, int spin) {
-        List<BlockDisplay> ds = Holo.blocks(world, c, m, sx, sy, sz, ox, y, oz, tilt, true, glow);
+        List<BlockDisplay> ds = Holo.blocks(world, c, m, sx, sy, sz, ox, y, oz, tilt, decoStation == null, glow);
         for (BlockDisplay d : ds) {
             shared.add(d);
+            if (decoStation != null) stationParts.computeIfAbsent(decoStation, k -> new ArrayList<>()).add(d);
             if (spin > 0) spinners.add(d); else if (spin < 0) counterSpinners.add(d);
         }
         return ds.getFirst();
@@ -285,6 +305,7 @@ public final class HubService {
         deco(c, Material.HOPPER, 0.6f, 0.6f, 0.6f, 0, 2.15f, 0, 0, false, 0);
         // Prestige altar: obsidian steps, beacon heart, orbiting shards
         c = station(Station.ALTAR);
+        decoStation = Station.ALTAR;
         deco(c, Material.CRYING_OBSIDIAN, 2.4f, 0.25f, 2.4f, 0, 0, 0, 0, true, 0);
         deco(c, Material.OBSIDIAN, 1.6f, 0.5f, 1.6f, 0, 0.25f, 0, 0, false, 0);
         deco(c, Material.BEACON, 0.8f, 0.8f, 0.8f, 0, 0.75f, 0, 0, true, 0);
@@ -295,11 +316,13 @@ public final class HubService {
         }
         // Reactor (Overclock): coil tower with a red core
         c = station(Station.REACTOR);
+        decoStation = Station.REACTOR;
         deco(c, Material.POLISHED_BLACKSTONE, 1.8f, 0.3f, 1.8f, 0, 0, 0, 0, false, 0);
         deco(c, Material.RED_STAINED_GLASS, 1.95f, 0.05f, 1.95f, 0, 0.3f, 0, 0, true, 0);
         for (int k = 0; k < 4; k++) deco(c, Material.COPPER_BLOCK, 1.3f - k * 0.2f, 0.12f, 1.3f - k * 0.2f, 0, 0.5f + k * 0.45f, 0, 0, false, k % 2 == 0 ? 1 : -1);
         deco(c, Material.REDSTONE_BLOCK, 0.4f, 1.8f, 0.4f, 0, 0.35f, 0, 0, true, 0);
         deco(c, Material.RED_STAINED_GLASS, 0.6f, 0.6f, 0.6f, 0, 2.25f, 0, 45, true, 1);
+        decoStation = null;
         for (Station s : Station.values()) {
             var hit = Holo.hitbox(world, station(s), 2.2f, 2.8f);
             shared.add(hit);
@@ -310,13 +333,15 @@ public final class HubService {
     private void buildTerminals() {
         // west wall faces east, east wall faces west
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 0.5), new Vector(1, 0, 0),
-                "<#4FD8FF><bold>UPGRADE FORGE", "Boosts bought with cash", List.of("Spend cash on boosts that last", "until your next prestige.", "", "<#7FE8B6>◆<#A3AEC7> affordable   <#6B7488>◇<#A3AEC7> too expensive", "<#7FE8B6>✔<#A3AEC7> maxed   <#7FD4FF>●<#A3AEC7> level dots"), content.upgradeTabs()));
+                "<#4FD8FF><bold>UPGRADE FORGE", "Boosts bought with cash", List.of("Spend cash on boosts that last", "until your next prestige.", "", "<#7FE8B6>◆<#A3AEC7> affordable   <#6B7488>◇<#A3AEC7> too expensive", "<#7FE8B6>✔<#A3AEC7> maxed   <#7FD4FF>●<#A3AEC7> level dots"), content.upgradeTabs()).visibleWhen(s -> tutorialAt(s, 4)));
         terminals.add(new Terminal(plugin, world, new Location(world, -17.9, FLOOR_Y + 1, 9.5), new Vector(1, 0, 0),
-                "<#B98CFF><bold>RESEARCH LAB", "Science that survives every prestige", List.of("Research Points (✎) trickle in", "over time once the lab unlocks.", "", "Each branch is a tech tree:", "finish nodes to reveal the next."), content.researchTabs()));
+                "<#B98CFF><bold>RESEARCH LAB", "Science that survives every prestige", List.of("Research Points (✎) trickle in", "over time once the lab unlocks.", "", "Each branch is a tech tree:", "finish nodes to reveal the next."), content.researchTabs()).visibleWhen(s -> plugin.engine().meets(s, plugin.engine().content().researchPoints.unlock())
+                        || s.data.balance(Currency.RESEARCH_POINTS).signum() > 0));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 0.5), new Vector(-1, 0, 0),
-                "<#FF6BE6><bold>ASCENSION CORE", "Reset to grow stronger", List.of("Reset layers trade progress for", "permanent currencies.", "", "Right-click twice to confirm.", "Spend the rewards in the shops", "on the other tabs."), content.ascensionTabs()));
+                "<#FF6BE6><bold>ASCENSION CORE", "Reset to grow stronger", List.of("Reset layers trade progress for", "permanent currencies.", "", "Right-click twice to confirm.", "Spend the rewards in the shops", "on the other tabs."), content.ascensionTabs()).visibleWhen(s -> plugin.engine().layerUnlocked(s, plugin.engine().content().layers.getFirst())
+                        || (tutorial != null && tutorial.active(s) && tutorial.stepIndex(s) == tutorial.stepCount() - 1)));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 9.5), new Vector(-1, 0, 0),
-                "<#5CFFEA><bold>CONTROL ROOM", "Automation, records and settings", List.of("Turn automation on and off,", "track achievements and stats,", "and change your settings.", "", "Sneak + right-click an automation", "to change how it behaves."), content.controlTabs()));
+                "<#5CFFEA><bold>CONTROL ROOM", "Automation, records and settings", List.of("Turn automation on and off,", "track achievements and stats,", "and change your settings.", "", "Sneak + right-click an automation", "to change how it behaves."), content.controlTabs()).visibleWhen(s -> tutorial == null || !tutorial.active(s)));
     }
 
     private void buildDecor() {
@@ -365,6 +390,10 @@ public final class HubService {
         TextDisplay board = Holo.text(world, new Location(world, 0.5, FLOOR_Y + 7.6, -18.2, 0, 0), true, false, 1.25f);
         p.showEntity(plugin, board);
         map.put("board", board);
+        TextDisplay sign = Holo.text(world, new Location(world, 0.5, FLOOR_Y + 4.85, 16.5, 180, 0), true, false, 0.7f);
+        sign.text(Text.mm("<#A3AEC7>" + Text.escape(p.getName()) + "'s Factory"));
+        p.showEntity(plugin, sign);
+        map.put("sign", sign);
         holograms.put(p.getUniqueId(), map);
         List<Set<MachineModel.Part>> state = new ArrayList<>();
         for (int i = 0; i < machines.size(); i++) state.add(null);
@@ -382,7 +411,17 @@ public final class HubService {
         return t;
     }
 
+    /** Player left for good: drop all per-player state. */
+    public void forget(Player p) {
+        removePlayer(p);
+        for (Terminal t : terminals) t.forget(p.getUniqueId());
+        content.forget(p.getUniqueId());
+        stationsSeen.remove(p.getUniqueId());
+        building.removeIf(k -> k.startsWith(p.getUniqueId().toString()));
+    }
+
     public void removePlayer(Player p) {
+        stationsSeen.remove(p.getUniqueId());
         if (tutorial != null) tutorial.clear(p);
         var gb = goalBars.remove(p.getUniqueId());
         if (gb != null) p.hideBossBar(gb);
@@ -411,7 +450,11 @@ public final class HubService {
             if (!unlocked && owned <= 0) shownLocked = true;
             int height = owned <= 0 ? 0 : (int) Math.min(4, 1 + g.level(owned));
             Set<MachineModel.Part> now = hiddenMachine ? EnumSet.noneOf(MachineModel.Part.class) : MachineModel.visible(unlocked, owned, height);
-            if (!now.equals(state.get(i))) {
+            Set<MachineModel.Part> prev = state.get(i);
+            if (prev != null && prev.contains(MachineModel.Part.BLUEPRINT) && now.contains(MachineModel.Part.BASE)) {
+                state.set(i, now);
+                buildAnimation(p, i, now);
+            } else if (!now.equals(prev) && !building.contains(p.getUniqueId() + ":" + i)) {
                 if (state.get(i) != null && now.size() > state.get(i).size())
                     p.spawnParticle(Particle.END_ROD, pad(i).add(0, 1.5, 0), 25, 0.8, 1, 0.8, 0.03);
                 machines.get(i).apply(plugin, p, state.get(i), now);
@@ -421,7 +464,19 @@ public final class HubService {
             Holo.set(label, hiddenMachine ? "" : generatorText(s, g, unlocked));
             if (label != null) label.setBackgroundColor(hiddenMachine ? org.bukkit.Color.fromARGB(0, 0, 0, 0) : org.bukkit.Color.fromARGB(150, 8, 10, 18));
         }
-        for (Station st : Station.values()) Holo.set(map.get("st:" + st.name()), stationText(p, s, st));
+        Set<Station> seenSt = stationsSeen.computeIfAbsent(p.getUniqueId(), k -> EnumSet.noneOf(Station.class));
+        for (Station st : Station.values()) {
+            boolean open = stationUnlocked(s, st);
+            List<Display> parts = stationParts.get(st);
+            if (parts != null && open != seenSt.contains(st)) {
+                for (Display d : parts) { if (open) p.showEntity(plugin, d); else p.hideEntity(plugin, d); }
+                if (open) { seenSt.add(st); p.spawnParticle(Particle.END_ROD, station(st).add(0, 1.2, 0), 30, 0.7, 0.9, 0.7, 0.03); }
+                else seenSt.remove(st);
+            }
+            TextDisplay label = map.get("st:" + st.name());
+            Holo.set(label, open ? stationText(p, s, st) : "");
+            if (label != null) label.setBackgroundColor(open ? org.bukkit.Color.fromARGB(150, 8, 10, 18) : org.bukkit.Color.fromARGB(0, 0, 0, 0));
+        }
         Holo.set(map.get("board"), boardText(p, s));
         updateGoalBar(p, s);
         for (Terminal t : terminals) t.render(p);
@@ -532,9 +587,13 @@ public final class HubService {
         if (cond == null) return;
         double actual = e.metric(s, cond.key()).doubleValue();
         double target = cond.value().doubleValue();
-        String startKey = "goal:" + name + ":" + cond.key();
+        String id = name + "|" + cond.key() + "|";
+        String saved = s.data.settingOr("goal", "");
         double start;
-        try { start = Double.parseDouble(s.data.settingOr(startKey, "")); } catch (NumberFormatException ex) { start = actual; s.data.setting(startKey, Double.toString(actual)); }
+        try {
+            if (!saved.startsWith(id)) throw new NumberFormatException();
+            start = Double.parseDouble(saved.substring(id.length()));
+        } catch (NumberFormatException ex) { start = actual; s.data.setting("goal", id + actual); }
         start = Math.min(start, actual);
         boolean geometric = start > 0 && target / start >= 20;
         double[] cp = new double[11];
@@ -562,6 +621,40 @@ public final class HubService {
             if (!title.equals(bar.name())) bar.name(title);
             if (Math.abs(bar.progress() - progress) > 0.001f) bar.progress(progress);
         }
+    }
+
+    /**
+     * First purchase of a machine: the blueprint stays up while the real parts appear one by one, bottom to top,
+     * over ~10 seconds (per player, so nobody else sees it), then the blueprint dissolves with a burst.
+     */
+    private void buildAnimation(Player p, int i, Set<MachineModel.Part> now) {
+        MachineModel m = machines.get(i);
+        String key = p.getUniqueId() + ":" + i;
+        building.add(key);
+        List<BlockDisplay> pieces = new ArrayList<>();
+        for (MachineModel.Part part : now) if (part != MachineModel.Part.BLUEPRINT) pieces.addAll(m.parts(part));
+        pieces.sort(java.util.Comparator.comparingDouble(d -> d.getTransformation().getTranslation().y()));
+        Location pad = pad(i);
+        int n = Math.max(1, pieces.size());
+        for (int k = 0; k < pieces.size(); k++) {
+            BlockDisplay d = pieces.get(k);
+            long delay = 10 + (long) k * 190 / n;
+            float pitch = 0.6f + 1.2f * k / n;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!p.isOnline() || !d.isValid()) return;
+                p.showEntity(plugin, d);
+                var t = d.getTransformation().getTranslation();
+                Location at = pad.clone().add(t.x() + d.getTransformation().getScale().x() / 2, t.y() + d.getTransformation().getScale().y() / 2, t.z() + d.getTransformation().getScale().z() / 2);
+                p.spawnParticle(Particle.WAX_ON, at, 3, 0.1, 0.1, 0.1, 0);
+                p.playSound(at, org.bukkit.Sound.BLOCK_NOTE_BLOCK_PLING, 0.35f, pitch);
+            }, delay);
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            building.remove(key);
+            if (!p.isOnline()) return;
+            for (BlockDisplay d : m.parts(MachineModel.Part.BLUEPRINT)) p.hideEntity(plugin, d);
+            MachineFx.tierUp(plugin, p, pad, ACCENTS[i % ACCENTS.length], "<#7FE8B6><bold>ONLINE!");
+        }, 215L);
     }
 
     /** Rounds to 2 significant digits so checkpoints read as $1.2K, $45M, not $1,237.6. */
@@ -724,6 +817,7 @@ public final class HubService {
         Station st = stationHitboxes.get(target.getUniqueId());
         if (genId == null && st == null) return isHubEntity(target);
         if (s == null) return true;
+        if (st != null && !stationUnlocked(s, st)) return true;
         if (genId != null) {
             if (!left && p.isSneaking()) {
                 String[] modes = {"1", "10", "100", "max"};

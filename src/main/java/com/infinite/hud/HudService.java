@@ -38,6 +38,7 @@ public final class HudService {
         final Scoreboard scoreboard;
         final Objective objective;
         final Component[] last;
+        String visibleKey = "";
 
         Board(Scoreboard sb, Objective o, int n) {
             scoreboard = sb;
@@ -89,21 +90,66 @@ public final class HudService {
         if (now) create(p); else remove(p.getUniqueId(), p);
     }
 
+    /**
+     * Lines that show a currency or layer the player hasn't reached yet are hidden, and blank spacer lines
+     * collapse so the sidebar never has empty gaps.
+     */
     public void update(Player p, boolean force) {
         Board b = boards.get(p.getUniqueId());
         PlayerSession s = plugin.players().get(p);
         if (b == null || s == null) return;
         TagResolver r = placeholders(s);
         int n = lines.size();
+        boolean[] show = new boolean[n];
+        Component[] rendered = new Component[n];
+        boolean lastBlank = true;
         for (int i = 0; i < n; i++) {
             String raw = lines.get(i);
+            if (!reached(s, raw)) continue;
             Component c = Text.mm(raw, r);
-            if (!force && c.equals(b.last[i])) continue;
+            boolean blank = Text.strip(raw).isBlank() || net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(c).isBlank();
+            if (blank && lastBlank) continue;
+            show[i] = true;
+            rendered[i] = c;
+            lastBlank = blank;
+        }
+        // drop a trailing blank line
+        for (int i = n - 1; i >= 0; i--) {
+            if (!show[i]) continue;
+            if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(rendered[i]).isBlank()) show[i] = false;
+            break;
+        }
+        StringBuilder key = new StringBuilder();
+        int visible = 0;
+        for (boolean v : show) { key.append(v ? '1' : '0'); if (v) visible++; }
+        boolean layoutChanged = !key.toString().equals(b.visibleKey);
+        b.visibleKey = key.toString();
+        int pos = 0;
+        for (int i = 0; i < n; i++) {
+            String entry = "l" + i;
+            if (!show[i]) {
+                if (layoutChanged) { b.scoreboard.resetScores(entry); b.last[i] = null; }
+                continue;
+            }
+            Component c = rendered[i];
+            var score = b.objective.getScore(entry);
+            if (layoutChanged || force) score.setScore(visible - pos);
+            pos++;
+            if (!force && !layoutChanged && c.equals(b.last[i])) continue;
             b.last[i] = c;
-            var score = b.objective.getScore("l" + i);
-            score.setScore(n - i);
             score.customName(c);
         }
+    }
+
+    /** False for a line about something the player hasn't unlocked yet. */
+    private boolean reached(PlayerSession s, String raw) {
+        PlayerData d = s.data;
+        if (raw.contains("<cores>")) return d.counterLong("prestige_count") > 0 || d.balance(Currency.ENERGY_CORES).signum() > 0;
+        if (raw.contains("<shards>")) return d.counterLong("ascension_count") > 0 || d.balance(Currency.QUANTUM_SHARDS).signum() > 0;
+        if (raw.contains("<essence>")) return d.counterLong("singularity_count") > 0 || d.balance(Currency.COSMIC_ESSENCE).signum() > 0;
+        if (raw.contains("<rp>")) return d.balance(Currency.RESEARCH_POINTS).signum() > 0;
+        if (raw.contains("<layer>")) return d.counterLong("prestige_count") > 0;
+        return true;
     }
 
     private TagResolver placeholders(PlayerSession s) {

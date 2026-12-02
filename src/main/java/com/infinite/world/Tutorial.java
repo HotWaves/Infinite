@@ -102,10 +102,10 @@ public final class Tutorial {
                         "Buy " + G + "Copper Coils</#7FE8B6> for your Basic Generators.",
                         "Every upgrade has a fixed number of levels, shown as dots."),
                         s -> s.data.level("basic_coils") >= 1),
-                new Step("Go nuclear", "Buy a Nuclear Generator", "pad:2", List.of(
+                new Step("Go nuclear", "Switch back to x1 and buy a Nuclear Generator", "pad:2", List.of(
                         "Earn <white>$5,000</white> in total to unlock the <white>Nuclear Generator</white>.",
-                        "From here on, the boss bar shows your <white>next goal</white>:",
-                        "the next machine to unlock and what it takes."),
+                        "It's expensive: <white>sneak + right-click</white> it until the hologram says",
+                        "<white>Buy x1</white> (or <white>sneak + left-click</white> to buy just one)."),
                         s -> s.data.owned("nuclear") >= 1),
                 new Step("The road ahead", "Visit the Ascension Core", "terminal:2", List.of(
                         "Once you've earned <white>$10B</white>, you can <white>Prestige</white> at the Ascension Core:",
@@ -131,6 +131,11 @@ public final class Tutorial {
         if (o.contains("Copper Coils")) return "basic_coils";
         return "";
     }
+
+    /** Current step index, or -1 when finished/skipped. */
+    public int stepIndex(PlayerSession s) { int i = step(s); return i >= steps.size() ? -1 : i; }
+
+    public int stepCount() { return steps.size(); }
 
     public boolean active(PlayerSession s) { int i = step(s); return i >= 0 && i < steps.size(); }
 
@@ -285,35 +290,33 @@ public final class Tutorial {
      * the target. The item sprite points up-right, so it is turned -45° to point along +x, laid flat, then yawed.
      */
     private void arrow(Player p, Location target) {
-        Location base = p.getLocation();
-        Vector dir = target.toVector().subtract(base.toVector()).setY(0);
+        Vector dir = target.toVector().subtract(p.getLocation().toVector()).setY(0);
         if (dir.lengthSquared() < 0.01) return;
         dir.normalize();
-        Location at = base.clone().add(0, 1.0, 0).add(dir.clone().multiply(1.8));
-        at.setYaw(0);
-        at.setPitch(0);
         ItemDisplay a = arrows.get(p.getUniqueId());
-        if (a == null || !a.isValid() || !a.getWorld().equals(p.getWorld())) {
+        if (a == null || !a.isValid() || !p.getPassengers().contains(a)) {
             if (a != null) a.remove();
-            a = p.getWorld().spawn(at, ItemDisplay.class, d -> {
+            // the arrow RIDES the player: the client moves it with them, so it never lags or snaps back
+            a = p.getWorld().spawn(p.getLocation(), ItemDisplay.class, d -> {
                 d.setItemStack(new ItemStack(Material.SPECTRAL_ARROW));
                 d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 d.setPersistent(false);
                 d.setVisibleByDefault(false);
                 d.setBrightness(new Display.Brightness(15, 15));
-                d.setTeleportDuration(3);
                 d.setGlowing(true);
                 d.setGlowColorOverride(Color.fromRGB(255, 217, 138));
             });
             p.showEntity(plugin, a);
+            p.addPassenger(a);
             arrows.put(p.getUniqueId(), a);
-        } else a.teleport(at);
+        }
         float theta = (float) Math.atan2(-dir.getZ(), dir.getX());
         Quaternionf rot = new Quaternionf().rotateY(theta).rotateX((float) -Math.PI / 2).rotateZ((float) -Math.PI / 4);
-        float bob = (tick / 2) % 2 == 0 ? 0f : 0.06f;
+        // offset from the mount point (top of the head) to chest height, 1.8 blocks toward the target
+        Vector3f off = new Vector3f((float) dir.getX() * 1.8f, -0.85f, (float) dir.getZ() * 1.8f);
         a.setInterpolationDelay(0);
-        a.setInterpolationDuration(3);
-        a.setTransformation(new Transformation(new Vector3f(0, bob, 0), rot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
+        a.setInterpolationDuration(4);
+        a.setTransformation(new Transformation(off, rot, new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
     }
 
     private void hideArrow(Player p) {

@@ -445,6 +445,18 @@ public final class GameEngine {
         return Economy.layerReward(l, d.counter(l.metricCounter()), d.counter(l.claimedCounter()), layerGainMultiplier(s, l));
     }
 
+    /**
+     * Balance changes can leave a profile having claimed more than the current formula would ever pay,
+     * which silently blocks all future rewards. Lower the claim to the current total (never grants anything).
+     */
+    public void clampClaims(PlayerSession s) {
+        PlayerData d = s.data;
+        for (LayerDef l : content.layers) {
+            BigDecimal total = Economy.layerTotal(l, d.counter(l.metricCounter()), layerGainMultiplier(s, l));
+            if (d.counter(l.claimedCounter()).compareTo(total) > 0) d.counter(l.claimedCounter(), total);
+        }
+    }
+
     public boolean layerUnlocked(PlayerSession s, LayerDef l) {
         return s.data.counter(l.id() + "_count").signum() > 0 || meets(s, l.unlock());
     }

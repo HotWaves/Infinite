@@ -167,7 +167,7 @@ quantum-upgrades:
     icon: STRUCTURE_VOID
     cost: 3
     cost-growth: 3
-    max-level: 5
+    max-level: 4
     effects: ['retain.generators ADD 0.2']
   quantum_memory:
     name: '<#FF6BE6>Quantum Memory'

@@ -36,6 +36,8 @@ public final class TerminalContent {
 
     private GameEngine e() { return plugin.engine(); }
 
+    public void forget(UUID id) { armed.remove(id); armedUntil.remove(id); }
+
     private void info(Player p, String mm) { p.sendActionBar(Text.mm(mm)); }
 
     // ================================================================== upgrade rows (any tree)

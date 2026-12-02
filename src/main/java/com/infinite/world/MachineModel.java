@@ -231,6 +231,8 @@ public final class MachineModel {
         }
     }
 
+    public List<BlockDisplay> parts(Part p) { return parts.get(p); }
+
     public void animate() {
         for (Display d : spinCw) Holo.spin(d, 60);
         for (Display d : spinCcw) Holo.spin(d, -45);
