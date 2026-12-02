@@ -26,8 +26,8 @@ experiments:
     effects: ['production.global MULT 0.25', 'research.speed MULT 3']
     rules-text: ['Production <#FF8A8A>x0.25', 'Research Points <#7FE8B6>x3']
     goal: run_earnings
-    goal-base: 1e9
-    goal-scale: 100
+    goal-base: 1e8
+    goal-scale: 30
     reward: 3
     reward-scale: 1.6
   inflation:
@@ -38,8 +38,8 @@ experiments:
     effects: ['cost.generators MULT 8', 'production.global MULT 3']
     rules-text: ['Generator costs <#FF8A8A>x8', 'Production <#7FE8B6>x3']
     goal: run_earnings
-    goal-base: 1e11
-    goal-scale: 100
+    goal-base: 1e9
+    goal-scale: 30
     reward: 5
     reward-scale: 1.6
   entropy:
@@ -50,8 +50,8 @@ experiments:
     effects: ['network.efficiency.smelter ADD -0.5', 'network.efficiency.assembler ADD -0.5', 'network.efficiency.fabricator ADD -0.5', 'lab.particles MULT 2']
     rules-text: ['Network efficiency <#FF8A8A>−50%', 'Particle reward <#7FE8B6>x2']
     goal: cells
-    goal-base: 30
-    goal-scale: 4
+    goal-base: 15
+    goal-scale: 3
     reward: 3
     reward-scale: 1.6
     unlock: 'prestige_count >= 3'
@@ -64,8 +64,8 @@ experiments:
     only-generators: [basic]
     rules-text: ['<#FF8A8A>Only Basic Generators', 'Basic production <#7FE8B6>x4']
     goal: run_earnings
-    goal-base: 1e8
-    goal-scale: 50
+    goal-base: 1e6
+    goal-scale: 20
     reward: 8
     reward-scale: 1.7
   austerity:
@@ -78,8 +78,8 @@ experiments:
     rules-text: ['<#FF8A8A>No cash upgrades', '<#FF8A8A>Production Network offline']
     no-network: true
     goal: run_earnings
-    goal-base: 1e10
-    goal-scale: 100
+    goal-base: 1e8
+    goal-scale: 30
     reward: 12
     reward-scale: 1.7
 

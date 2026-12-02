@@ -45,7 +45,7 @@ class ExperimentTest {
     @Test void completionPaysParticlesScalesAndClears() {
         var f = ascended();
         var x = f.engine.content().experimentById.get("dilation");
-        assertEquals(0, new BigDecimal("1e9").compareTo(f.engine.lab.goal(f.session, x)));
+        assertEquals(0, new BigDecimal("1e8").compareTo(f.engine.lab.goal(f.session, x)));
         f.engine.lab.start(f.session, "dilation");
         f.data.counter(PlayerData.C_RUN, new BigDecimal("2e9"));
         f.engine.tick(f.session, 1);
@@ -53,7 +53,7 @@ class ExperimentTest {
         assertEquals(0, new BigDecimal("3").compareTo(f.data.balance(Currency.QUANTUM_PARTICLES)));
         assertEquals(1, f.engine.lab.completions(f.session, x));
         assertNotNull(f.session.labCompleted);
-        assertEquals(0, new BigDecimal("1e11").compareTo(f.engine.lab.goal(f.session, x)), "goal x100");
+        assertEquals(0, new BigDecimal("3e9").compareTo(f.engine.lab.goal(f.session, x)), "goal x30");
         assertEquals(0, new BigDecimal("4.8").compareTo(f.engine.lab.reward(f.session, x)), "reward x1.6");
         assertEquals(1, f.session.stats().multiplier("research.speed").doubleValue(), 1e-9, "rules removed");
     }

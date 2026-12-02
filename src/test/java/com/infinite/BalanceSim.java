@@ -88,13 +88,14 @@ class BalanceSim {
             // experiments: right after a reset start the least-completed one; give up after 20 minutes
             if (e.lab.unlocked(f.session)) {
                 var act = e.lab.active(f.session);
-                if (act == null && t - lastPrestige <= pr.actEvery()) {
+                if (act == null && t - lastPrestige <= pr.actEvery() && (r.prestiges + r.ascensions) % 3 == 0) {
                     var pick = e.content().experiments.stream().filter(x -> e.lab.experimentUnlocked(f.session, x))
                             .min(Comparator.comparingLong(x -> e.lab.completions(f.session, x))).orElse(null);
                     if (pick != null && e.lab.start(f.session, pick.id()) == GameEngine.Status.OK) { expStart = t; r.experimentsStarted++; }
                 } else if (act != null && t - expStart > 1200) e.lab.abandon(f.session);
                 if (f.session.labCompleted != null) { f.session.labCompleted = null; r.experimentsDone++; }
             }
+            if (e.lab.active(f.session) != null) continue;   // a sensible player finishes the experiment before resetting
             // resets, highest layer first
             if (e.layerUnlocked(f.session, singularity) && e.pendingReward(f.session, singularity).compareTo(singularity.minimumReward()) >= 0
                     && e.pendingReward(f.session, singularity).compareTo(f.data.counter("essence_total").max(BigDecimal.ONE)) >= 0) {
