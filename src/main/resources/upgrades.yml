@@ -17,7 +17,7 @@ upgrades:
     category: production
     description: ['Basic Generators produce <white>x3</white> per level.']
     icon: COPPER_INGOT
-    cost: 200
+    cost: 100
     cost-growth: 15
     max-level: 3
     effects: ['production.gen.basic MULT 3']
@@ -96,7 +96,7 @@ upgrades:
     category: production
     description: ['All production <white>+50%</white> per level.']
     icon: REDSTONE_BLOCK
-    cost: 500
+    cost: 250
     cost-growth: 6
     max-level: 10
     effects: ['production.global ADD 0.5']

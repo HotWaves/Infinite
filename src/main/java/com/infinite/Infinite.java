@@ -54,10 +54,48 @@ public final class Infinite extends JavaPlugin {
     private long lastAutosave;
     private int hudCounter;
 
+    /** Bump when the bundled balance changes so existing servers receive it (old files are backed up). */
+    private static final int CONTENT_VERSION = 2;
+    private static final List<String> BALANCE_FILES = List.of("generators.yml", "upgrades.yml", "prestige.yml", "research.yml");
+
+    /**
+     * Server copies of the YAML files are never overwritten by a new jar, so balance changes would never
+     * arrive. When the bundled content version is newer than the server's, back up and replace the balance
+     * files and update the balance keys in config.yml (server settings there are left alone).
+     */
+    private void upgradeContent() {
+        File marker = new File(getDataFolder(), ".content-version");
+        int have = 0;
+        try { if (marker.exists()) have = Integer.parseInt(java.nio.file.Files.readString(marker.toPath()).trim()); }
+        catch (Exception ignored) { /* treat as 0 */ }
+        if (have >= CONTENT_VERSION) return;
+        File backups = new File(getDataFolder(), "backups");
+        backups.mkdirs();
+        for (String f : BALANCE_FILES) {
+            File cur = new File(getDataFolder(), f);
+            try {
+                if (cur.exists()) java.nio.file.Files.copy(cur.toPath(), new File(backups, f.replace(".yml", "") + ".v" + have + ".yml").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                saveResource(f, true);
+            } catch (Exception e) { getLogger().warning("Could not update " + f + ": " + e.getMessage()); }
+        }
+        try {
+            File cfgFile = new File(getDataFolder(), "config.yml");
+            var cfg = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(cfgFile);
+            java.nio.file.Files.copy(cfgFile.toPath(), new File(backups, "config.v" + have + ".yml").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            cfg.set("game.core-bonus-percent", 2);
+            cfg.set("game.core-bonus-exponent", 0.5);
+            cfg.save(cfgFile);
+            java.nio.file.Files.writeString(marker.toPath(), String.valueOf(CONTENT_VERSION));
+            getLogger().info("Updated balance files to content version " + CONTENT_VERSION + " (old files saved in backups/).");
+        } catch (Exception e) { getLogger().warning("Could not update config.yml balance keys: " + e.getMessage()); }
+    }
+
     @Override
     public void onEnable() {
         long start = System.currentTimeMillis();
         for (String f : GameContent.FILES) if (!new File(getDataFolder(), f).exists()) saveResource(f, false);
+        upgradeContent();
         reloadConfig();
         GameContent content;
         try {

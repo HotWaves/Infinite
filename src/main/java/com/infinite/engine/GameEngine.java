@@ -84,6 +84,12 @@ public final class GameEngine {
             if (unknown) fixes.add("removed unknown achievement " + a);
             return unknown;
         });
+        // migration: Ascension now scores the cores earned during the current ascension only
+        if (!d.counters().containsKey("cores_since_ascension") && d.counter("cores_since_singularity").signum() > 0) {
+            d.counter("cores_since_ascension", d.counterLong("ascension_count") == 0 ? d.counter("cores_since_singularity") : BigDecimal.ZERO);
+            d.counter("shards_claimed", BigDecimal.ZERO);
+            fixes.add("seeded cores_since_ascension");
+        }
         if (d.runStart() <= 0) d.runStart(now());
         if (d.firstJoin() <= 0) d.firstJoin(now());
         if (d.totalOwned() == 0 && d.counter(PlayerData.C_PURCHASES).signum() == 0)
@@ -157,7 +163,10 @@ public final class GameEngine {
         BigDecimal cores = d.balance(Currency.ENERGY_CORES);
         if (cores.signum() > 0) {
             double perCore = (c.settings.coreBonusPercent() + st.additive("prestige.core_bonus")) / 100.0;
-            m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(cores, BigMath.of(perCore))));
+            // diminishing returns: bonus = perCore * cores^exponent (exponent 1 = linear)
+            double exp = c.settings.coreBonusExponent();
+            BigDecimal effective = exp == 1 ? cores : BigMath.powReal(cores, exp);
+            m = BigMath.mul(m, BigMath.add(BigDecimal.ONE, BigMath.mul(effective, BigMath.of(perCore))));
         }
         BigDecimal dm = d.balance(Currency.DARK_MATTER);
         if (dm.signum() > 0) m = BigMath.mul(m, Economy.dimensionalMultiplier(dm, dimensionExponent(s)));

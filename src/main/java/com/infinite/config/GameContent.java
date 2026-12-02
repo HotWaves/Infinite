@@ -59,7 +59,7 @@ public final class GameContent {
             double overclockMultiplier, long overclockDurationSec, long overclockCooldownSec,
             Map<String, Requirement> bulkRequirements, long actionCooldownMs, int tickInterval,
             boolean offlineEnabled, double offlineCapHours, double offlineEfficiency, long offlineMinimumSeconds,
-            long maxOwnedPerGenerator) {}
+            long maxOwnedPerGenerator, double coreBonusExponent) {}
 
     private GameContent(Builder b) {
         settings = b.settings;
@@ -250,7 +250,8 @@ public final class GameContent {
                 c.getLong("game.overclock.cooldown-seconds", 900), bulk, c.getLong("game.action-cooldown-ms", 75),
                 Math.max(1, c.getInt("game.tick-interval-ticks", 20)), c.getBoolean("offline.enabled", true),
                 c.getDouble("offline.cap-hours", 8), c.getDouble("offline.efficiency", 0.5),
-                c.getLong("offline.minimum-seconds", 60), c.getLong("game.max-owned-per-generator", 1_000_000));
+                c.getLong("offline.minimum-seconds", 60), c.getLong("game.max-owned-per-generator", 1_000_000),
+                c.getDouble("game.core-bonus-exponent", 1));
     }
 
     private static GeneratorDef parseGenerator(String id, ConfigurationSection s, int order, Settings st) {

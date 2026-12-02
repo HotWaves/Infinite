@@ -24,36 +24,36 @@ class GameEngineTest {
         assertFalse(c.tree("quantum").isEmpty());
         assertFalse(c.tree("reality").isEmpty());
         assertFalse(c.cosmicGenerators.isEmpty());
-        assertEquals(new BigDecimal("10"), c.generatorById.get("basic").baseCost());
-        assertEquals(0, new BigDecimal("1e9").compareTo(c.generatorById.get("antimatter").baseCost()));
+        assertEquals(new BigDecimal("5"), c.generatorById.get("basic").baseCost());
+        assertEquals(0, new BigDecimal("2e7").compareTo(c.generatorById.get("antimatter").baseCost()));
     }
 
     @Test void newPlayerStartsWithOneBasicGenerator() {
         var f = new TestContent.Fixture();
         assertEquals(1, f.data.owned("basic"));
         assertEquals(BigDecimal.ZERO, f.data.cash());
-        assertEquals(0, BigDecimal.ONE.compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("2").compareTo(f.session.income()));
     }
 
     @Test void productionFillsStorageUntilCollected() {
         var f = new TestContent.Fixture();
         f.engine.tick(f.session, 10);
-        assertEquals(0, new BigDecimal("10").compareTo(f.data.uncollected()));
+        assertEquals(0, new BigDecimal("20").compareTo(f.data.uncollected()));
         assertEquals(BigDecimal.ZERO, f.data.cash());
         f.engine.tick(f.session, 10_000); // storage cap = 120s
-        assertEquals(0, new BigDecimal("120").compareTo(f.data.uncollected()));
+        assertEquals(0, new BigDecimal("240").compareTo(f.data.uncollected()));
         BigDecimal got = f.engine.collect(f.session);
-        assertEquals(0, new BigDecimal("120").compareTo(got));
-        assertEquals(0, new BigDecimal("120").compareTo(f.data.cash()));
-        assertEquals(0, new BigDecimal("120").compareTo(f.data.counter(PlayerData.C_LIFETIME)));
+        assertEquals(0, new BigDecimal("240").compareTo(got));
+        assertEquals(0, new BigDecimal("240").compareTo(f.data.cash()));
+        assertEquals(0, new BigDecimal("240").compareTo(f.data.counter(PlayerData.C_LIFETIME)));
         assertEquals(BigDecimal.ZERO, f.engine.collect(f.session));
     }
 
     @Test void buyingGeneratorsChargesExactlyAndRejectsInsufficientFunds() {
         var f = new TestContent.Fixture();
-        f.data.cash(new BigDecimal("5"));
+        f.data.cash(new BigDecimal("3"));
         assertEquals(Status.NOT_ENOUGH, f.engine.buyGenerator(f.session, "basic", "1").status());
-        assertEquals(0, new BigDecimal("5").compareTo(f.data.cash()));
+        assertEquals(0, new BigDecimal("3").compareTo(f.data.cash()));
         f.data.cash(new BigDecimal("1000"));
         var p = f.engine.buyGenerator(f.session, "basic", "10");
         assertEquals(Status.OK, p.status());
@@ -61,7 +61,7 @@ class GameEngineTest {
         assertEquals(11, f.data.owned("basic"));
         assertEquals(0, new BigDecimal("1000").subtract(p.cost()).compareTo(f.data.cash()));
         assertTrue(f.data.cash().signum() >= 0);
-        assertEquals(0, new BigDecimal("11").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("22").compareTo(f.session.income()));
     }
 
     @Test void lockedGeneratorsAndBulkModesAreEnforced() {
@@ -78,7 +78,7 @@ class GameEngineTest {
         BigDecimal before = f.data.cash();
         var max = f.engine.buyGenerator(f.session, "basic", "max");
         assertEquals(Status.OK, max.status());
-        assertTrue(max.quantity() > 100);
+        assertTrue(max.quantity() > 50);
         assertEquals(0, before.subtract(max.cost()).compareTo(f.data.cash()));
         assertEquals(Status.NOT_ENOUGH, f.engine.buyGenerator(f.session, "basic", "1").status());
     }
@@ -88,9 +88,9 @@ class GameEngineTest {
         f.data.cash(new BigDecimal("1e9"));
         assertEquals(Status.PREREQUISITE, f.engine.buyUpgrade(f.session, "supply_chain").status());
         assertEquals(Status.OK, f.engine.buyUpgrade(f.session, "basic_coils").status());
-        assertEquals(0, new BigDecimal("3").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("6").compareTo(f.session.income()));
         assertEquals(Status.OK, f.engine.buyUpgrade(f.session, "power_grid").status());
-        assertEquals(0, new BigDecimal("4.5").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("9").compareTo(f.session.income()));
         for (int i = 0; i < 2; i++) f.engine.buyUpgrade(f.session, "basic_coils");
         assertEquals(3, f.data.level("basic_coils"));
         assertEquals(Status.MAXED, f.engine.buyUpgrade(f.session, "basic_coils").status());
@@ -113,32 +113,33 @@ class GameEngineTest {
         f.session.invalidate();
         f.engine.refresh(f.session);
         BigDecimal pending = f.engine.pendingReward(f.session, f.engine.content().layer("prestige"));
-        assertEquals(0, new BigDecimal("56").compareTo(pending));   // (1e14 / 1e9) ^ 0.35 = 56.2
+        assertEquals(0, new BigDecimal("461").compareTo(pending));   // (1e14 / 1.2e8) ^ 0.45 = 461.6
         var r = f.engine.performReset(f.session, "prestige");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("56").compareTo(r.reward()));
+        assertEquals(0, new BigDecimal("461").compareTo(r.reward()));
         assertEquals(BigDecimal.ZERO, f.data.cash());
         assertEquals(1, f.data.owned("basic"));
         assertEquals(0, f.data.level("power_grid"));
         assertEquals(2, f.data.level("ind_alloys"));
         assertEquals(0, new BigDecimal("50").compareTo(f.data.balance(Currency.RESEARCH_POINTS)));
         assertTrue(f.data.hasAchievement("earn_1"));
-        assertEquals(0, new BigDecimal("56").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        assertEquals(0, new BigDecimal("461").compareTo(f.data.balance(Currency.ENERGY_CORES)));
         assertEquals(1, f.data.counterLong("prestige_count"));
         // second prestige immediately: nothing to claim — no double reward
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "prestige").status());
-        assertEquals(0, new BigDecimal("56").compareTo(f.data.balance(Currency.ENERGY_CORES)));
-        // unspent cores boost production by 5% each: 1 basic * 1.5 (research) * (1 + 56*0.05) = 5.7
-        assertEquals(0, new BigDecimal("5.7").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("461").compareTo(f.data.balance(Currency.ENERGY_CORES)));
+        // unspent cores: +2% * cores^0.5 → 1 basic (2/s) * 1.5 (research) * (1 + 0.02 * sqrt(461)) ≈ 4.29
+        assertEquals(4.29, f.session.income().doubleValue(), 0.01);
         // more lifetime → only the difference is paid
-        f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → (4e5)^0.35 = 91.4 → +35
-        assertEquals(0, new BigDecimal("35").compareTo(f.engine.performReset(f.session, "prestige").reward()));
+        f.engine.earn(f.data, new BigDecimal("3e14")); // total 4e14 → (3.33e6)^0.45 = 861 → +400
+        assertEquals(0, new BigDecimal("400").compareTo(f.engine.performReset(f.session, "prestige").reward()));
     }
 
     @Test void ascensionResetsCoresAndAwardsShards() {
         var f = new TestContent.Fixture();
         f.data.counter("prestige_count", new BigDecimal("10"));
         f.data.counter("cores_since_singularity", new BigDecimal("1e6"));
+        f.data.counter("cores_since_ascension", new BigDecimal("1e6"));
         f.data.setBalance(Currency.ENERGY_CORES, new BigDecimal("12345"));
         f.data.level("core_power", 3);
         f.data.counter("cores_claimed", new BigDecimal("999"));
@@ -148,13 +149,13 @@ class GameEngineTest {
         f.engine.refresh(f.session);
         var r = f.engine.performReset(f.session, "ascension");
         assertEquals(Status.OK, r.status());
-        assertEquals(0, new BigDecimal("6").compareTo(r.reward())); // sqrt(1e6/25000)=6.3
+        assertEquals(0, new BigDecimal("2").compareTo(r.reward())); // (1e6/2000)^0.15 = 2.54
         assertEquals(BigDecimal.ZERO, f.data.balance(Currency.ENERGY_CORES));
         assertEquals(0, f.data.level("core_power"));
         assertEquals(BigDecimal.ZERO, f.data.counter("cores_claimed"));
         assertEquals(BigDecimal.ZERO, f.data.counter(PlayerData.C_SINCE_ASCENSION));
         assertEquals(0, new BigDecimal("1e15").compareTo(f.data.counter(PlayerData.C_LIFETIME)));
-        assertEquals(0, new BigDecimal("6").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
+        assertEquals(0, new BigDecimal("2").compareTo(f.data.balance(Currency.QUANTUM_SHARDS)));
         assertEquals(1, f.data.counterLong("ascension_count"));
         assertEquals(Status.NOT_ENOUGH, f.engine.performReset(f.session, "ascension").status());
     }
@@ -204,14 +205,14 @@ class GameEngineTest {
 
     @Test void offlineProgressIsCappedAndClaimedOnce() {
         var f = new TestContent.Fixture();
-        f.data.owned("basic", 100); // 100*16 = 1600/s
+        f.data.owned("basic", 100); // 100 * 2/s * 2^4 milestones = 3200/s
         f.session.invalidate();
         f.engine.refresh(f.session);
         f.engine.markLogout(f.session);
         f.advance(20L * 3600 * 1000); // 20h away, cap 8h
         var res = f.engine.computeOffline(f.session);
         assertEquals(8 * 3600, res.cappedSeconds());
-        BigDecimal expected = new BigDecimal("1600").multiply(BigDecimal.valueOf(8 * 3600)).multiply(new BigDecimal("0.5"));
+        BigDecimal expected = new BigDecimal("3200").multiply(BigDecimal.valueOf(8 * 3600)).multiply(new BigDecimal("0.5"));
         assertEquals(0, expected.compareTo(res.amount()));
         assertEquals(0, expected.compareTo(f.data.offlinePending()));
         // relogging immediately grants nothing new
@@ -229,7 +230,7 @@ class GameEngineTest {
         f.data.productionAtLogout(new BigDecimal("1e30")); // tampered/old value
         f.advance(3600_000);
         var res = f.engine.computeOffline(f.session);
-        assertEquals(0, new BigDecimal("1800").compareTo(res.amount())); // 1/s * 3600 * 0.5
+        assertEquals(0, new BigDecimal("3600").compareTo(res.amount())); // 2/s * 3600 * 0.5
         // last logout in the future (clock skew) → nothing
         var g = new TestContent.Fixture();
         g.data.lastLogout(g.clock.get() + 999_999);
@@ -243,13 +244,13 @@ class GameEngineTest {
         f.session.invalidate();
         f.engine.refresh(f.session);
         assertEquals(Status.OK, f.engine.activateOverclock(f.session));
-        assertEquals(0, new BigDecimal("3").compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("6").compareTo(f.session.income()));
         assertEquals(Status.COOLDOWN, f.engine.activateOverclock(f.session));
         f.engine.markLogout(f.session);
-        assertEquals(0, BigDecimal.ONE.compareTo(f.data.productionAtLogout()));
+        assertEquals(0, new BigDecimal("2").compareTo(f.data.productionAtLogout()));
         f.advance(61_000);
         f.engine.refresh(f.session);
-        assertEquals(0, BigDecimal.ONE.compareTo(f.session.income()));
+        assertEquals(0, new BigDecimal("2").compareTo(f.session.income()));
     }
 
     @Test void achievementsGrantOnceWithoutRewards() {

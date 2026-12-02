@@ -811,7 +811,7 @@ public final class HubService {
             d.setGlowColorOverride(org.bukkit.Color.fromRGB(127, 212, 255));
             d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(-1.6f, 0.05f, -1.6f), new org.joml.Quaternionf(), new org.joml.Vector3f(3.2f, 0.02f, 3.2f), new org.joml.Quaternionf()));
         });
-        p.showEntity(plugin, scan);
+        // (scan plane is no longer shown: players found it distracting; kept invisible so timing code stays simple)
         p.playSound(pad, org.bukkit.Sound.BLOCK_BEACON_POWER_SELECT, 0.7f, 0.7f);
         // Blueprint: the old wireframe (first build) bursts away, and a glowing holographic preview of every
         // new part is "printed" bottom-up. Each preview is replaced by the real part when that part lands.

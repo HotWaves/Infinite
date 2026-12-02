@@ -9,78 +9,78 @@ generators:
     name: '<#9FE7FF>Basic Generator'
     description: ['A humble dynamo. Every empire starts somewhere.']
     icon: LEVER
-    base-cost: 10
-    growth: 1.12
-    production: 1
+    base-cost: 5
+    growth: 1.15
+    production: 2
     milestone-every: 25
     milestone-multiplier: 2
   steam:
     name: '<#C7C7C7>Steam Generator'
     description: ['Pressurized turbines spin out', 'steady, reliable cash.']
     icon: CAMPFIRE
-    base-cost: 250
-    growth: 1.13
-    production: 15
+    base-cost: 150
+    growth: 1.16
+    production: 7.5
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'lifetime >= 100'
+    unlock: 'lifetime >= 75'
   nuclear:
     name: '<#7CFF6B>Nuclear Generator'
     description: ['Splits atoms. Splits profit margins', 'even further.']
     icon: GLOWSTONE
-    base-cost: 10000
-    growth: 1.14
-    production: 500
+    base-cost: 6000
+    growth: 1.17
+    production: 100
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'lifetime >= 5000'
+    unlock: 'lifetime >= 3000'
   plasma:
     name: '<#FF7AE0>Plasma Generator'
     description: ['Contained star-stuff, humming', 'at millions of degrees.']
     icon: MAGMA_BLOCK
-    base-cost: 2500000
-    growth: 1.15
-    production: 100000
+    base-cost: 3e5
+    growth: 1.18
+    production: 1700
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'lifetime >= 1000000'
+    unlock: 'lifetime >= 150000'
   antimatter:
     name: '<#B98CFF>Antimatter Generator'
     description: ['Matter meets its mirror.', 'Annihilation has never paid so well.']
     icon: END_CRYSTAL
-    base-cost: 1000000000
-    growth: 1.16
-    production: 50000000
+    base-cost: 2e7
+    growth: 1.19
+    production: 40000
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'lifetime >= 500000000'
+    unlock: 'lifetime >= 1e7'
   singularity_core:
     name: '<#4FD8FF>Gravity Well'
     description: ['Bends space to compress', 'money into a single point.']
     icon: ENDER_EYE
-    base-cost: 5e12
-    growth: 1.17
-    production: 2e10
+    base-cost: 2e9
+    growth: 1.20
+    production: 1.3e6
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'prestige_count >= 1 & lifetime >= 1e12'
+    unlock: 'prestige_count >= 1 & lifetime >= 1e9'
   stellar:
     name: '<#FFD45C>Stellar Forge'
     description: ['Harvests the output of', 'an entire captured star.']
     icon: BEACON
-    base-cost: 1e16
-    growth: 1.18
-    production: 1e13
+    base-cost: 3e11
+    growth: 1.21
+    production: 7.5e7
     milestone-every: 25
     milestone-multiplier: 2
-    unlock: 'prestige_count >= 3 & lifetime >= 1e16'
+    unlock: 'prestige_count >= 2 & lifetime >= 1.5e11'
   void:
     name: '<#8A7BFF>Void Engine'
     description: ['Draws power from the empty', 'space between universes.']
     icon: CRYING_OBSIDIAN
-    base-cost: 1e21
-    growth: 1.19
-    production: 1e17
+    base-cost: 6e13
+    growth: 1.22
+    production: 6e9
     milestone-every: 25
     milestone-multiplier: 2
     unlock: 'ascension_count >= 1'
@@ -88,9 +88,9 @@ generators:
     name: '<#5CFFEA>Chrono Dynamo'
     description: ['Borrows income from', 'tomorrow. Never pays it back.']
     icon: CLOCK
-    base-cost: 1e28
+    base-cost: 1.5e16
     growth: 1.20
-    production: 1e23
+    production: 6e11
     milestone-every: 25
     milestone-multiplier: 3
     unlock: 'ascension_count >= 3'
@@ -98,9 +98,9 @@ generators:
     name: '<gradient:#4FD8FF:#FF6BE6>Infinity Engine</gradient>'
     description: ['The final machine.', 'Or is it?']
     icon: NETHER_STAR
-    base-cost: 1e40
+    base-cost: 5e18
     growth: 1.22
-    production: 1e33
+    production: 8e13
     milestone-every: 25
     milestone-multiplier: 3
     unlock: 'singularity_count >= 1'

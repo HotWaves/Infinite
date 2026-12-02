@@ -25,7 +25,9 @@ game:
   # Production is stored until collected. Storage holds this many seconds of income (+ upgrades).
   storage-seconds: 120
   # Each UNSPENT Energy Core boosts all production by this percent.
-  core-bonus-percent: 5
+  core-bonus-percent: 2
+  # Diminishing returns on that bonus: bonus = percent * cores^exponent (1 = linear).
+  core-bonus-exponent: 0.5
   max-owned-per-generator: 1000000
   # Minimum milliseconds between two purchase actions from one player (anti double-click / macro).
   action-cooldown-ms: 75
