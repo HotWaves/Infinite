@@ -1,5 +1,5 @@
 # ============================================================
-#  Dimensional Production — unlocked by your first Singularity (Ascension Core: "Dimensions" tab).
+#  Dimensional Production — unlocked by your first Singularity (Production board: "Dimensions" tab).
 #  Systems use the Production Network format plus dimensional rules:
 #    cap              max crafts per second (conversion limit), raised by stat dimension.cap.<id> ADD
 #    efficiency-flag  output is base-efficiency until the player owns this flag (research)

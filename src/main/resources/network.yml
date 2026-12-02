@@ -1,5 +1,5 @@
 # ============================================================
-#  Production Network — unlocked after Prestige. Runs on the shared hub's Control Room terminal.
+#  Production Network — unlocked after Prestige. Runs on the shared hub's Production board (front wall).
 #
 #  1) Diversion: send 0..max-divert of your cash production into raw materials instead of cash.
 #     Each extractor turns diverted production into a raw resource:

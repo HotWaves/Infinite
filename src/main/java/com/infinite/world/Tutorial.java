@@ -108,7 +108,8 @@ public final class Tutorial {
                         "<white>Buy x1</white> (or <white>sneak + left-click</white> to buy just one)."),
                         s -> s.data.owned("nuclear") >= 1),
                 new Step("The road ahead", "Visit the Ascension Core", "terminal:2", List.of(
-                        "Once you've earned <white>$10B</white>, you can <white>Prestige</white> at the Ascension Core:",
+                        "Once you reach <white>" + String.join(", ", plugin.engine().content().layers.getFirst().unlock().describe())
+                                + "</white>, you can <white>Prestige</white> at the Ascension Core:",
                         "reset your cash and machines for " + H + "Energy Cores</#FFD98A>, which boost",
                         "income forever. Each reset makes the next run much faster."),
                         s -> false /* proximity */));

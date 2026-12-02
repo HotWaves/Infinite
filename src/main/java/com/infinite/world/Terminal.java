@@ -257,7 +257,7 @@ public final class Terminal {
         }
         if (where != null) tabsLine.append("\n<#FFD98A><bold>➜</bold> Recommended upgrade on the ").append(where);
         Holo.fit(t[ROWS + 1], tabsLine + "\n" + (st[1] > 0 ? "<white>◀ Prev" : "<#2A2F3C>◀ Prev")
-                + "      <#8C93A8>Switch tab ⟳ <#5A6072>Page " + (st[1] + 1) + "/" + pages + "      "
+                + "      <#8C93A8>◀ Tab ▶ <#5A6072>(left / right click) Page " + (st[1] + 1) + "/" + pages + "      "
                 + (st[1] < pages - 1 ? "<white>Next ▶" : "<#2A2F3C>Next ▶"), 0.55f, 3.8);
         List<String> lore = selRow != null && selRow.lore() != null ? selRow.lore().get() : null;
         StringBuilder li = new StringBuilder();
@@ -281,7 +281,12 @@ public final class Terminal {
         switch (code) {
             case -1 -> { if (st[1] > 0) st[1]--; selected.remove(p.getUniqueId()); }
             case -3 -> { st[1]++; selected.remove(p.getUniqueId()); }
-            case -2 -> { st[0]++; st[1] = 0; selected.remove(p.getUniqueId()); }
+            case -2 -> {   // left-click: previous tab, right-click: next tab (wraps around)
+                int n = Math.max(1, visibleTabs(plugin.players().get(p)).size());
+                st[0] = ((left ? st[0] - 1 : st[0] + 1) % n + n) % n;
+                st[1] = 0;
+                selected.remove(p.getUniqueId());
+            }
             default -> {
                 List<Row> rows = lastRows.get(p.getUniqueId());
                 Row r = rows == null || code >= rows.size() ? null : rows.get(code);

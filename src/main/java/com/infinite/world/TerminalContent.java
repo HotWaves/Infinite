@@ -345,8 +345,6 @@ public final class TerminalContent {
     public List<Tab> ascensionTabs() {
         List<Tab> tabs = new ArrayList<>();
         tabs.add(new Tab("Reset Layers", null, this::layerRows));
-        tabs.add(new Tab("Specialize", e()::specUnlocked, this::specRows, s -> e().specFocus(s) != null));
-        for (String path : e().content().specPaths.keySet()) tabs.add(specPathTab(path));
         // one shop tab per layer that defines a shop (future layers appear automatically)
         for (LayerDef l : e().content().layers) {
             if (!l.hasShop()) continue;
@@ -355,6 +353,23 @@ public final class TerminalContent {
             tabs.add(new Tab(name, s -> e().layerReached(s, l), (p, s) -> withHeader(Fmt.amount(l.currency(), s.data.balance(l.currency()))
                     + (cores ? DIM + " · unspent cores boost income" : ""), treeRows(s, l.shop(), null, null)), s -> treeMaxed(s, l.shop(), null)));
         }
+        return tabs;
+    }
+
+    /** Specializations board: focus choice + one tab per path. */
+    public List<Tab> specializationTabs() {
+        List<Tab> tabs = new ArrayList<>();
+        tabs.add(new Tab("Focus", e()::specUnlocked, this::specRows, s -> e().specFocus(s) != null));
+        for (String path : e().content().specPaths.keySet()) tabs.add(specPathTab(path));
+        return tabs;
+    }
+
+    /** Production board: Production Network and Dimensional Production. */
+    public List<Tab> productionTabs() {
+        List<Tab> tabs = new ArrayList<>();
+        tabs.add(new Tab("Network", s -> true, this::networkRows));
+        tabs.add(new Tab("Systems", e().network::unlocked, (p, s) -> systemRows(p, s, false)));
+        tabs.add(new Tab("Net Upgrades", e().network::unlocked, (p, s) -> treeRows(s, "network", null, null), s -> treeMaxed(s, "network", null)));
         tabs.add(new Tab("Dimensions", e().network::dimensionsUnlocked, (p, s) -> systemRows(p, s, true)));
         tabs.add(new Tab("Dim. Research", e().network::dimensionsUnlocked, (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ENERGY, s.data.balance(Currency.COSMIC_ENERGY))
                 + "  " + Fmt.amount(Currency.EXOTIC_MATTER, s.data.balance(Currency.EXOTIC_MATTER)), treeRows(s, "dimension", null, null)), s -> treeMaxed(s, "dimension", null)));
@@ -549,9 +564,6 @@ public final class TerminalContent {
     public List<Tab> controlTabs() {
         return List.of(
                 new Tab("Automation", null, this::automationRows),
-                new Tab("Network", s -> e().network.unlocked(s) || s.data.counterLong("prestige_count") >= 1, this::networkRows),
-                new Tab("Systems", e().network::unlocked, (p, s) -> systemRows(p, s, false)),
-                new Tab("Net Upgrades", e().network::unlocked, (p, s) -> treeRows(s, "network", null, null), s -> treeMaxed(s, "network", null)),
                 new Tab("Achievements", null, this::achievementRows),
                 new Tab("Statistics", null, (p, s) -> statRows(s)),
                 new Tab("Cosmos", s -> s.data.counterLong("singularity_count") > 0, (p, s) -> cosmicRows(s)),

@@ -201,7 +201,7 @@ public final class HubService {
             case "research" -> tutorialTarget("terminal:1");
             case "prestige" -> tutorialTarget("terminal:2");
             case "stats", "automation", "achievements" -> tutorialTarget("terminal:3");
-            case "leaderboard" -> new Location(world, -10.5, FLOOR_Y + 1, 13.5);
+            case "leaderboard" -> new Location(world, -15.5, FLOOR_Y + 1, 13.5);
             default -> { yield null; }
         };
         if (what.equals("menu")) { p.teleport(spawn); return true; }
@@ -363,6 +363,14 @@ public final class HubService {
                         || (tutorial != null && tutorial.active(s) && tutorial.stepIndex(s) == tutorial.stepCount() - 1)));
         terminals.add(new Terminal(plugin, world, new Location(world, 18.9, FLOOR_Y + 1, 9.5), new Vector(-1, 0, 0),
                 "<#5CFFEA><bold>CONTROL ROOM", "Automation, records and settings", List.of("Turn automation on and off,", "track achievements and stats,", "and change your settings.", "", "Sneak + right-click an automation", "to change how it behaves."), content.controlTabs()).visibleWhen(s -> tutorial == null || !tutorial.active(s)));
+        // front wall (faces north into the hub), revealed as their systems unlock
+        terminals.add(new Terminal(plugin, world, new Location(world, -7.5, FLOOR_Y + 1, 18.9), new Vector(0, 0, -1),
+                "<#FFD98A><bold>SPECIALIZATIONS", "Shape how your generators work", List.of("Pick ONE focus path: its", "upgrades are 50% stronger,", "the other paths cost double.", "", "Changing focus refunds 75%", "of the cores you spent."),
+                content.specializationTabs()).visibleWhen(plugin.engine()::specUnlocked));
+        terminals.add(new Terminal(plugin, world, new Location(world, 10.5, FLOOR_Y + 1, 18.9), new Vector(0, 0, -1),
+                "<#FFB86B><bold>PRODUCTION", "Resources, refining and dimensions", List.of("Divert part of your cash into", "raw materials, refine them", "and build Energy Cells.", "", "After a Singularity, dimensional", "systems appear here too."),
+                content.productionTabs()).visibleWhen(s -> plugin.engine().network.unlocked(s) || plugin.engine().network.dimensionsUnlocked(s)
+                        || s.data.counterLong("prestige_count") >= 1));
     }
 
     private void buildDecor() {
@@ -550,9 +558,9 @@ public final class HubService {
         s.data.setting("help.dimensions", "true");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<gradient:#FF9CF5:#9CFFE0><bold>DIMENSIONAL PRODUCTION"), Text.mm("<#C9D2E3>Ascension Core · Dimensions tab")));
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<gradient:#FF9CF5:#9CFFE0><bold>DIMENSIONAL PRODUCTION"), Text.mm("<#C9D2E3>Production board · Dimensions tab")));
             for (String line : List.of(
-                    "<gradient:#FF9CF5:#9CFFE0><bold>✺ DIMENSIONAL PRODUCTION</bold></gradient> <#5A6072>— Ascension Core terminal",
+                    "<gradient:#FF9CF5:#9CFFE0><bold>✺ DIMENSIONAL PRODUCTION</bold></gradient> <#5A6072>— Production board (front wall)",
                     "<#C9D2E3>Your cosmic generators make <#8A7BFF>Dark Matter</#8A7BFF>. The <#FF9CF5>Stellar Collider</#FF9CF5> burns it with Energy Cells",
                     "<#C9D2E3>into <#FF9CF5>Cosmic Energy</#FF9CF5>; the <#9CFFE0>Exotic Reactor</#9CFFE0> makes <#9CFFE0>Exotic Matter</#9CFFE0> but is <white>rate-limited</white>.",
                     "<#C9D2E3>Collider + Reactor running together = <white>synergy</white> (+50% speed each).",
@@ -589,9 +597,9 @@ public final class HubService {
         s.data.setting("help.network", "true");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFB86B><bold>PRODUCTION NETWORK"), Text.mm("<#C9D2E3>Control Room · east wall")));
+            p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFB86B><bold>PRODUCTION NETWORK"), Text.mm("<#C9D2E3>Production board · front wall")));
             for (String line : List.of(
-                    "<#FFB86B><bold>⚙ PRODUCTION NETWORK</bold> <#5A6072>— Control Room terminal, Network tab",
+                    "<#FFB86B><bold>⚙ PRODUCTION NETWORK</bold> <#5A6072>— Production board (front wall, right of spawn)",
                     "<#C9D2E3>1. Set a <#FFD98A>Diversion</#FFD98A>: part of your cash production becomes <#C8A27A>Raw Ore</#C8A27A> (Basic/Steam/Nuclear)",
                     "<#C9D2E3>   and <#7FE8FF>Crystal</#7FE8FF> (Plasma+). Less cash now, materials instead.",
                     "<#C9D2E3>2. <#B8C4D6>Smelter</#B8C4D6> → Alloy, <#FFB86B>Assembler</#FFB86B> → Components, <#FFE45C>Cell Fabricator</#FFE45C> → Energy Cells.",
@@ -612,7 +620,7 @@ public final class HubService {
             p.showTitle(net.kyori.adventure.title.Title.title(Text.mm("<#FFD98A><bold>2 NEW SYSTEMS"),
                     Text.mm("<#C9D2E3>Specializations and the Research Lab")));
             for (String line : List.of(
-                    "<#FFD98A><bold>★ SPECIALIZATIONS</bold> <#5A6072>— Ascension Core, east wall",
+                    "<#FFD98A><bold>★ SPECIALIZATIONS</bold> <#5A6072>— Specializations board (front wall, left of spawn)",
                     "<#C9D2E3>Spend <#4FD8FF>Energy Cores ⚡</#4FD8FF> on one of three paths: <#FF9D5C>Industrial</#FF9D5C> (raw power),",
                     "<#5CFF9D>Efficiency</#5CFF9D> (discounts & refunds) or <#7FD4FF>Automation</#7FD4FF> (the game plays itself).",
                     "<#C9D2E3>Your <white>focus</white> path is 50% stronger; the others cost double. Choose wisely!",
@@ -831,15 +839,15 @@ public final class HubService {
         GameEngine e = plugin.engine();
         // permanent progress first: research and Energy Shop purchases are cheap, permanent and easy to forget
         if (e.specUnlocked(s) && e.specFocus(s) == null)
-            return new Tip("choose a Specialization focus (Ascension Core)", "terminal:2", "Choose a Specialization", null);
+            return new Tip("choose a Specialization focus (Specializations board)", "terminal:4", "Choose a Specialization", null);
         UpgradeDef spec = bestPermanent(s, GameEngine.SPEC_TREE, 0);
-        if (spec != null) return new Tip("specialize: " + Text.strip(spec.name()) + " (Ascension Core)", "terminal:2", "Buy " + Text.strip(spec.name()), spec.id());
+        if (spec != null) return new Tip("specialize: " + Text.strip(spec.name()) + " (Specializations board)", "terminal:4", "Buy " + Text.strip(spec.name()), spec.id());
         if (e.network.unlocked(s) && e.network.divert(s) <= 0)
-            return new Tip("set a Diversion in the Production Network (Control Room)", "terminal:3", "Start the Production Network", null);
+            return new Tip("set a Diversion on the Production board", "terminal:5", "Start the Production Network", null);
         UpgradeDef netUp = bestPermanent(s, "network", 0);
-        if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Control Room)", "terminal:3", "Buy " + Text.strip(netUp.name()), netUp.id());
+        if (netUp != null) return new Tip("network: " + Text.strip(netUp.name()) + " (Production board)", "terminal:5", "Buy " + Text.strip(netUp.name()), netUp.id());
         UpgradeDef dimUp = bestPermanent(s, "dimension", 0);
-        if (dimUp != null) return new Tip("dimensional research: " + Text.strip(dimUp.name()) + " (Ascension Core)", "terminal:2", "Buy " + Text.strip(dimUp.name()), dimUp.id());
+        if (dimUp != null) return new Tip("dimensional research: " + Text.strip(dimUp.name()) + " (Production board)", "terminal:5", "Buy " + Text.strip(dimUp.name()), dimUp.id());
         UpgradeDef labUp = bestPermanent(s, "lab", 0);
         if (labUp != null) return new Tip("lab research: " + Text.strip(labUp.name()) + " (Research Lab)", "terminal:1", "Buy " + Text.strip(labUp.name()), labUp.id());
         UpgradeDef rp = bestPermanent(s, "research", s.researchRate().doubleValue());
@@ -1233,7 +1241,7 @@ public final class HubService {
 
     /** A framed board facing into the hub: header, 10 rows that wipe in/out, a timer and a live progress bar. */
     private void buildLeaderboard() {
-        Location c = new Location(world, -10.5, FLOOR_Y + 1, 13.5);
+        Location c = new Location(world, -15.5, FLOOR_Y + 1, 13.5);
         float yaw = -90f; // faces +x, into the hub
         for (int side = -1; side <= 1; side += 2) {
             Location pl = c.clone().add(0, 0, side * 1.75);
