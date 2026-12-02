@@ -41,8 +41,15 @@ public final class Terminal {
     }
 
     /** {@code done}: when true the tab name is shown in lime (e.g. every upgrade in it is maxed). */
-    public record Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows, Predicate<PlayerSession> done) {
-        public Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows) { this(name, visible, rows, null); }
+    /**
+     * {@code done}: tab name shown in lime (e.g. every upgrade maxed). {@code fresh}: number of newly unlocked
+     * entries the player hasn't looked at yet (shown as "+N NEW"). {@code viewed}: called while the tab is open.
+     */
+    public record Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows,
+                      Predicate<PlayerSession> done, java.util.function.ToIntFunction<PlayerSession> fresh,
+                      java.util.function.Consumer<PlayerSession> viewed) {
+        public Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows) { this(name, visible, rows, null, null, null); }
+        public Tab(String name, Predicate<PlayerSession> visible, BiFunction<Player, PlayerSession, List<Row>> rows, Predicate<PlayerSession> done) { this(name, visible, rows, done, null, null); }
     }
 
     private final Infinite plugin;
@@ -194,6 +201,7 @@ public final class Terminal {
         if (vis.isEmpty()) return;
         if (st[0] >= vis.size()) st[0] = 0;
         Tab tab = vis.get(st[0]);
+        if (tab.viewed() != null && p.getWorld().equals(world) && p.getLocation().distanceSquared(anchor) < 100) tab.viewed().accept(s);
         List<Row> rows = tab.rows().apply(p, s);
         int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
         if (st[1] >= pages) st[1] = pages - 1;
@@ -222,8 +230,10 @@ public final class Terminal {
             if (i > 0) tabsLine.append(" <#2A2F3C>│ ");
             String n = Text.strip(vis.get(i).name());
             boolean done = vis.get(i).done() != null && vis.get(i).done().test(s);
+            int fresh = vis.get(i).fresh() == null ? 0 : vis.get(i).fresh().applyAsInt(s);
             String col = done ? "<#7FE8B6>" : i == st[0] ? "<#4FD8FF>" : "<#5A6072>";
             tabsLine.append(i == st[0] ? col + "<bold>" + n + "</bold>" : col + n).append(done ? " ✔" : "");
+            if (fresh > 0 && i != st[0]) tabsLine.append(" <#FF9EE6><bold>+").append(fresh).append(" NEW</bold>");
         }
         // the highlighted (recommended) row lives on another tab or page: say where
         String where = null;

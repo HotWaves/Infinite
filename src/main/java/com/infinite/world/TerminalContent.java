@@ -36,7 +36,7 @@ public final class TerminalContent {
 
     private GameEngine e() { return plugin.engine(); }
 
-    public void forget(UUID id) { armed.remove(id); armedUntil.remove(id); }
+    public void forget(UUID id) { armed.remove(id); armedUntil.remove(id); viewingSince.remove(id); viewingTab.remove(id); }
 
     private void info(Player p, String mm) { p.sendActionBar(Text.mm(mm)); }
 
@@ -85,7 +85,8 @@ public final class TerminalContent {
             default -> (st == GameEngine.Status.OK ? GOLD : BAD) + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
         };
         boolean hl = u.id().equals(plugin.hub().recommendedUpgrade(s));
-        return new Row(icon + " " + name + "  " + pips(lvl, u.maxLevel(), locked) + "  " + cost,
+        String fresh = isNew(s, u) ? "  <#FF9EE6><bold>NEW</bold>" : "";
+        return new Row(icon + " " + name + "  " + pips(lvl, u.maxLevel(), locked) + "  " + cost + fresh,
                 (p, left, sneak) -> plugin.actions().buyUpgrade(p, u.id()), () -> upgradeLore(s, u), hl);
     }
 
@@ -154,9 +155,48 @@ public final class TerminalContent {
 
     public List<Tab> upgradeTabs() {
         return List.of(
-                new Tab("Production", null, (p, s) -> treeRows(s, "upgrades", null, "production"), s -> allMaxed(s, "production")),
-                new Tab("Economy", null, (p, s) -> treeRows(s, "upgrades", null, "economy"), s -> allMaxed(s, "economy")),
-                new Tab("Automation", null, (p, s) -> treeRows(s, "upgrades", null, "automation"), s -> allMaxed(s, "automation")));
+                new Tab("Production", null, (p, s) -> treeRows(s, "upgrades", null, "production"), s -> allMaxed(s, "production"), s -> freshCount(s, "production"), s -> markViewed(s, "production")),
+                new Tab("Economy", null, (p, s) -> treeRows(s, "upgrades", null, "economy"), s -> allMaxed(s, "economy"), s -> freshCount(s, "economy"), s -> markViewed(s, "economy")),
+                new Tab("Automation", null, (p, s) -> treeRows(s, "upgrades", null, "automation"), s -> allMaxed(s, "automation"), s -> freshCount(s, "automation"), s -> markViewed(s, "automation")));
+    }
+
+    // ---------------------------------------------------------------- "NEW" badges
+    // An upgrade is NEW from the moment it becomes buyable until its tab has been open for a few seconds.
+    // Seen ids are saved in the player's settings ("seen-upgrades").
+
+    private final Map<UUID, Long> viewingSince = new HashMap<>();
+    private final Map<UUID, String> viewingTab = new HashMap<>();
+
+    private java.util.Set<String> seen(PlayerSession s) {
+        String v = s.data.settingOr("seen-upgrades", "");
+        return v.isEmpty() ? new java.util.HashSet<>() : new java.util.HashSet<>(List.of(v.split(",")));
+    }
+
+    boolean isNew(PlayerSession s, UpgradeDef u) {
+        if (!u.tree().equals("upgrades") || s.data.level(u.id()) > 0) return false;
+        GameEngine.Status st = e().upgradeStatus(s, u);
+        if (st == GameEngine.Status.LOCKED || st == GameEngine.Status.PREREQUISITE) return false;
+        if (plugin.hub().tutorial() != null && plugin.hub().tutorial().active(s)) return false;
+        return !seen(s).contains(u.id());
+    }
+
+    private int freshCount(PlayerSession s, String category) {
+        int n = 0;
+        for (UpgradeDef u : e().content().tree("upgrades"))
+            if (category.equalsIgnoreCase(u.category()) && isNew(s, u)) n++;
+        return n;
+    }
+
+    private void markViewed(PlayerSession s, String category) {
+        UUID id = s.data.uuid();
+        long now = System.currentTimeMillis();
+        if (!category.equals(viewingTab.get(id))) { viewingTab.put(id, category); viewingSince.put(id, now); return; }
+        if (now - viewingSince.getOrDefault(id, now) < 4000) return;
+        java.util.Set<String> seen = seen(s);
+        boolean changed = false;
+        for (UpgradeDef u : e().content().tree("upgrades"))
+            if (category.equalsIgnoreCase(u.category()) && isNew(s, u)) { seen.add(u.id()); changed = true; }
+        if (changed) s.data.setting("seen-upgrades", String.join(",", seen));
     }
 
     private boolean allMaxed(PlayerSession s, String category) {
