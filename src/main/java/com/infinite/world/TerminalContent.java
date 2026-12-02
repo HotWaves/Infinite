@@ -204,6 +204,17 @@ public final class TerminalContent {
         if (changed) s.data.setting("seen-upgrades", String.join(",", seen));
     }
 
+    /** True when every visible node of a tree (optionally one branch) is maxed: the tab name turns lime. */
+    private boolean treeMaxed(PlayerSession s, String tree, String branch) {
+        boolean any = false;
+        for (UpgradeDef u : e().content().tree(tree)) {
+            if (branch != null && !branch.equals(u.branch())) continue;
+            any = true;
+            if (e().upgradeStatus(s, u) != GameEngine.Status.MAXED) return false;
+        }
+        return any;
+    }
+
     private boolean allMaxed(PlayerSession s, String category) {
         boolean any = false;
         for (UpgradeDef u : e().content().tree("upgrades")) {
@@ -222,13 +233,13 @@ public final class TerminalContent {
                 Row.info(BAD + "🔒 Research is locked"),
                 Row.info(LABEL + String.join(", ", e().content().researchPoints.unlock().describe())))));
         for (var b : e().content().researchBranches.values()) {
-            tabs.add(new Tab(b.color() + b.name() + LABEL + " · ✎" , this::rpUnlocked, (p, s) -> {
+            tabs.add(new Tab(b.name(), this::rpUnlocked, (p, s) -> {
                 List<Row> rows = new ArrayList<>();
                 rows.add(Row.info("<#B98CFF>✎ " + NumberFormatter.format(s.data.balance(Currency.RESEARCH_POINTS))
                         + DIM + " (+" + NumberFormatter.format(s.researchRate()) + "/s)" + (e().branchComplete(s.data, b.id()) ? GOOD + "  ✔ complete" : "")));
                 rows.addAll(treeRows(s, "research", b.id(), null));
                 return rows;
-            }));
+            }, s -> treeMaxed(s, "research", b.id())));
         }
         return tabs;
     }
@@ -240,11 +251,11 @@ public final class TerminalContent {
                 new Tab("Reset Layers", null, this::layerRows),
                 new Tab("Energy Shop", s -> s.data.counterLong("prestige_count") > 0 || s.data.balance(Currency.ENERGY_CORES).signum() > 0,
                         (p, s) -> withHeader(Fmt.amount(Currency.ENERGY_CORES, s.data.balance(Currency.ENERGY_CORES)) + DIM + " · unspent cores boost income",
-                                treeRows(s, "prestige_shop", null, null))),
+                                treeRows(s, "prestige_shop", null, null)), s -> treeMaxed(s, "prestige_shop", null)),
                 new Tab("Quantum", s -> s.data.counterLong("ascension_count") > 0 || s.data.balance(Currency.QUANTUM_SHARDS).signum() > 0,
-                        (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_SHARDS, s.data.balance(Currency.QUANTUM_SHARDS)), treeRows(s, "quantum", null, null))),
+                        (p, s) -> withHeader(Fmt.amount(Currency.QUANTUM_SHARDS, s.data.balance(Currency.QUANTUM_SHARDS)), treeRows(s, "quantum", null, null)), s -> treeMaxed(s, "quantum", null)),
                 new Tab("Reality", s -> s.data.counterLong("singularity_count") > 0,
-                        (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ESSENCE, s.data.balance(Currency.COSMIC_ESSENCE)), treeRows(s, "reality", null, null))));
+                        (p, s) -> withHeader(Fmt.amount(Currency.COSMIC_ESSENCE, s.data.balance(Currency.COSMIC_ESSENCE)), treeRows(s, "reality", null, null)), s -> treeMaxed(s, "reality", null)));
     }
 
     private static List<Row> withHeader(String header, List<Row> rows) {
