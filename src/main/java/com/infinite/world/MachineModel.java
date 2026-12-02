@@ -224,7 +224,8 @@ public final class MachineModel {
         for (int k = 0; k < segs; k++) {
             float yy = y + k * sh;
             b(p, m, side, sh, side, 0, yy, 0, glow, spin);
-            add(p, yawBox(m, side, sh, side, yy, glow), spin);
+            // the turned box is a hair shorter so its top/bottom faces don't share a plane with the first (z-fighting)
+            add(p, yawBox(m, side, sh - 0.006f, side, yy + 0.003f, glow), spin);
         }
     }
 
@@ -256,8 +257,9 @@ public final class MachineModel {
         float t = 0.09f;
         b(part, m, r * 2, t, t, 0, y, r, true, spin);
         b(part, m, r * 2, t, t, 0, y, -r, true, spin);
-        b(part, m, t, t, r * 2, r, y, 0, true, spin);
-        b(part, m, t, t, r * 2, -r, y, 0, true, spin);
+        // cross bars slightly thinner and inset so the overlapping corners don't z-fight
+        b(part, m, t * 0.92f, t * 0.92f, r * 2 - 0.01f, r, y + t * 0.04f, 0, true, spin);
+        b(part, m, t * 0.92f, t * 0.92f, r * 2 - 0.01f, -r, y + t * 0.04f, 0, true, spin);
     }
 
     private void b(Part p, Material m, float sx, float sy, float sz, float ox, float y, float oz, boolean glow, int spin) {
