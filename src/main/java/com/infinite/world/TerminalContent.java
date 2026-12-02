@@ -82,7 +82,7 @@ public final class TerminalContent {
         };
         String name = locked ? DIM + Text.strip(u.name()) : st == GameEngine.Status.NOT_ENOUGH ? "<#C9D2E3>" + Text.strip(u.name()) : u.name();
         String cost = switch (st) {
-            case MAXED -> GOOD + "MAXED";
+            case MAXED -> GOOD + (e().grantedElsewhere(s, u) != null ? "UNLOCKED" : "MAXED");
             case LOCKED, PREREQUISITE -> DIM + "locked";
             default -> (st == GameEngine.Status.OK ? GOLD : BAD) + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u));
         };
@@ -117,7 +117,7 @@ public final class TerminalContent {
         if (!u.prerequisites().isEmpty()) {
             for (var pre : u.prerequisites().entrySet()) {
                 UpgradeDef pd = e().content().upgradeById.get(pre.getKey());
-                boolean ok = s.data.level(pre.getKey()) >= pre.getValue();
+                boolean ok = s.data.level(pre.getKey()) >= pre.getValue() || (pd != null && pd.maxLevel() == 1 && e().grantedElsewhere(s, pd) != null);
                 l.add((ok ? GOOD + "✔ " : BAD + "✖ ") + LABEL + "Needs " + (pd == null ? pre.getKey() : Text.strip(pd.name()))
                         + (pre.getValue() > 1 ? DIM + " Lv " + pre.getValue() : ""));
             }
@@ -126,7 +126,10 @@ public final class TerminalContent {
             for (String req : u.unlock().describe()) l.add(BAD + "✖ " + LABEL + req);
         l.add(LINE);
         switch (st) {
-            case MAXED -> l.add(GOOD + "✔ Fully upgraded");
+            case MAXED -> {
+                UpgradeDef src = e().grantedElsewhere(s, u);
+                l.add(src == null ? GOOD + "✔ Fully upgraded" : GOOD + "✔ Already unlocked by " + src.name());
+            }
             case LOCKED, PREREQUISITE -> l.add(BAD + "🔒 Locked — meet the requirements");
             default -> {
                 l.add(LABEL + "Cost " + u.currency().color + u.currency().symbol + NumberFormatter.format(e().upgradeCost(s, u)));
@@ -208,7 +211,7 @@ public final class TerminalContent {
             // same rule as treeRows: collector-only upgrades are hidden (and don't matter) once auto-collect is on
             if (e().autoCollectActive(s) && !u.isMaxed(s.data.level(u.id())) && collectorOnly(u)) continue;
             any = true;
-            if (u.maxLevel() <= 0 || s.data.level(u.id()) < u.maxLevel()) return false;
+            if (e().upgradeStatus(s, u) != GameEngine.Status.MAXED) return false;
         }
         return any;
     }

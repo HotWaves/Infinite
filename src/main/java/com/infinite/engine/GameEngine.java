@@ -306,7 +306,13 @@ public final class GameEngine {
     }
 
     public boolean prerequisitesMet(PlayerSession s, UpgradeDef u) {
-        for (var e : u.prerequisites().entrySet()) if (s.data.level(e.getKey()) < e.getValue()) return false;
+        for (var e : u.prerequisites().entrySet()) {
+            if (s.data.level(e.getKey()) >= e.getValue()) continue;
+            UpgradeDef pre = content.upgradeById.get(e.getKey());
+            // a feature unlock owned through a higher layer counts as having bought it
+            if (pre != null && pre.maxLevel() == 1 && grantedElsewhere(s, pre) != null) continue;
+            return false;
+        }
         return true;
     }
 
@@ -314,9 +320,32 @@ public final class GameEngine {
         return s.data.level(u.id()) > 0 || meets(s, u.unlock());
     }
 
+    /**
+     * If every effect of {@code u} is a feature flag that another upgrade the player owns (research, Energy
+     * Shop, ...) already grants, returns that upgrade; buying {@code u} would do nothing. Otherwise null.
+     */
+    public UpgradeDef grantedElsewhere(PlayerSession s, UpgradeDef u) {
+        if (u.effects().isEmpty() || s.data.level(u.id()) > 0) return null;
+        UpgradeDef source = null;
+        for (com.infinite.model.Effect ef : u.effects()) {
+            if (ef.mode() != com.infinite.model.Effect.Mode.FLAG) return null;
+            UpgradeDef found = null;
+            for (UpgradeDef o : content.upgradeById.values()) {
+                if (o == u || s.data.level(o.id()) <= 0) continue;
+                for (com.infinite.model.Effect oe : o.effects())
+                    if (oe.mode() == com.infinite.model.Effect.Mode.FLAG && oe.stat().equals(ef.stat())) { found = o; break; }
+                if (found != null) break;
+            }
+            if (found == null) return null;
+            source = found;
+        }
+        return source;
+    }
+
     public Status upgradeStatus(PlayerSession s, UpgradeDef u) {
         int lvl = s.data.level(u.id());
         if (u.isMaxed(lvl)) return Status.MAXED;
+        if (grantedElsewhere(s, u) != null) return Status.MAXED;   // feature already unlocked by a higher layer
         if (!upgradeVisible(s, u)) return Status.LOCKED;
         if (!prerequisitesMet(s, u)) return Status.PREREQUISITE;
         return s.data.balance(u.currency()).compareTo(upgradeCost(s, u)) >= 0 ? Status.OK : Status.NOT_ENOUGH;
